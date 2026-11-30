@@ -153,6 +153,76 @@
     drawPendingDiagrams();
   }
 
+  // ---------- Diagram hover buttons: Copy PNG / Copy SVG ----------
+  // One floating toolbar (outside #preview, see index.html), placed at the top-right corner of the
+  // diagram under the pointer. Both copies use the light theme, like Copy: they're meant for
+  // documents, mail and design apps, whatever the app's own theme.
+  const diagramActions = document.getElementById('diagram-actions');
+  let actionsBlock = null;
+
+  function placeDiagramActions() {
+    if (!actionsBlock?.isConnected) { hideDiagramActions(); return; }
+    const box = actionsBlock.getBoundingClientRect();
+    const view = previewScroller().getBoundingClientRect();
+    const top = Math.max(box.top, view.top) + 8;
+    if (top + diagramActions.offsetHeight > Math.min(box.bottom, view.bottom)) { diagramActions.hidden = true; return; }
+    diagramActions.hidden = false;
+    // The image's right edge (it's centered and may be narrower than the block), within the pane.
+    const img = actionsBlock.querySelector('img')?.getBoundingClientRect() || box;
+    const right = Math.min(img.right, view.right - 16);
+    diagramActions.style.top = `${top}px`;
+    diagramActions.style.left = `${Math.max(view.left + 8, right - diagramActions.offsetWidth - 8)}px`;
+  }
+
+  function showDiagramActions(block) {
+    if (actionsBlock === block && !diagramActions.hidden) return;
+    actionsBlock = block;
+    diagramActions.hidden = false; // (measured in place)
+    placeDiagramActions();
+  }
+
+  function hideDiagramActions() {
+    actionsBlock = null;
+    diagramActions.hidden = true;
+  }
+
+  preview.addEventListener('mouseover', (e) => {
+    const block = e.target.closest('.mermaid-diagram');
+    if (block && preview.contains(block) && block.querySelector('img') && !block.dataset.pending) showDiagramActions(block);
+    else hideDiagramActions();
+  });
+  preview.addEventListener('mouseleave', (e) => {
+    if (!diagramActions.contains(e.relatedTarget)) hideDiagramActions();
+  });
+  diagramActions.addEventListener('mouseleave', (e) => {
+    if (!actionsBlock?.contains(e.relatedTarget)) hideDiagramActions();
+  });
+  preview.addEventListener('scroll', () => { if (actionsBlock) placeDiagramActions(); });
+  window.addEventListener('resize', hideDiagramActions);
+  diagramActions.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus/caret
+
+  const copyLabels = { png: 'Copy PNG', svg: 'Copy SVG' };
+  diagramActions.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-copy]');
+    const block = actionsBlock;
+    if (!btn || !block) return;
+    const kind = btn.dataset.copy;
+    let ok = false;
+    try {
+      const result = await window.MermaidRender.render(mermaidSources.get(block), 'light');
+      if (result.svg) {
+        ok = kind === 'png'
+          ? await bridge.copyPng(await window.MermaidRender.toPng(result))
+          : await bridge.copySvg(window.MermaidRender.standaloneSvg(result));
+      }
+    } catch (err) {
+      console.error(err);
+    }
+    btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
+    btn.classList.toggle('is-done', ok);
+    setTimeout(() => { btn.textContent = copyLabels[kind]; btn.classList.remove('is-done'); }, 1600);
+  });
+
   // ---------- Diagram zoom (click a diagram in the preview) ----------
   // The diagram's SVG image over the panes at any size: pinch / ⌘-scroll / + − zoom about the
   // pointer, scroll or drag pans, double-click toggles Fit ↔ 100%, Escape closes. The image is
@@ -195,6 +265,7 @@
     zoomImg.src = img.src;
     zoomBox.hidden = false;
     zoom.open = true;
+    hideDiagramActions();
     fitZoom();
     zoomBox.focus();
   }

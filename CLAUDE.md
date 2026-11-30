@@ -182,7 +182,11 @@ dark mode toggle (right).
   `gradientStart`/`gradientStop` set to one color, else borders fade Signal → Amber); a diagram's own
   front-matter config still wins. System font on purpose (labels are measured with the page's fonts
   but the `<img>` can't load ours). Clicking a diagram opens `#diagram-zoom` ("Diagram zoom" in
-  renderer.js): the `<img>` is resized, not CSS-scaled, so the SVG stays sharp. Config is
+  renderer.js): the `<img>` is resized, not CSS-scaled, so the SVG stays sharp.
+  Hovering one shows `#diagram-actions` (Copy PNG / SVG), a single toolbar **outside** `#preview`
+  (Copy and the Markdown sync read the preview DOM) placed over the hovered block. `clipboard:write-png`
+  writes an `image/png` Blob; `clipboard:write-svg` must use the macOS type `public.svg-image`
+  (`electron application/osclipboard;format=…`): a plain `image/svg+xml` entry is silently dropped. Config is
   `securityLevel: 'strict'` + `htmlLabels: false` (no `<foreignObject>`, otherwise the canvas used
   for Copy's PNG gets tainted). Theme changes re-render; Copy always exports the light theme.
 - Sync scroll anchors are any `#preview [data-line]` element (Markdown blocks, CSV/TSV rows),

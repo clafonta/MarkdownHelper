@@ -555,6 +555,35 @@ ipcMain.handle('clipboard:write-text', async (_event, text) => {
   return true;
 });
 
+// A diagram as an image (the preview's hover "Copy PNG"): a PNG data URL from the renderer.
+const PNG_PREFIX = 'data:image/png;base64,';
+ipcMain.handle('clipboard:write-png', async (_event, dataUrl) => {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_PREFIX) || dataUrl.length > 64 * 1024 * 1024) return false;
+  try {
+    const png = Buffer.from(dataUrl.slice(PNG_PREFIX.length), 'base64');
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    return true;
+  } catch (err) {
+    console.error('Copy failed:', err);
+    return false;
+  }
+});
+
+// A diagram as SVG ("Copy SVG"): the image type for apps that take it (Figma, Keynote, …), and the
+// markup as text for code editors. Electron drops a plain 'image/svg+xml' entry on macOS; the
+// native pasteboard type public.svg-image works (and Chromium reads it back as image/svg+xml).
+const SVG_TYPE = isMac ? 'electron application/osclipboard;format="public.svg-image"' : 'image/svg+xml';
+ipcMain.handle('clipboard:write-svg', async (_event, svg) => {
+  if (typeof svg !== 'string' || !svg.trimStart().startsWith('<svg')) return false;
+  try {
+    await clipboard.write([new ClipboardItem({ [SVG_TYPE]: svg, 'text/plain': svg })]);
+  } catch (err) {
+    console.error('SVG copy failed, copying the markup as text:', err);
+    await clipboard.writeText(svg);
+  }
+  return true;
+});
+
 // "Save as Markdown…" / "Save Table as CSV…": writes `content` to a file the user picks.
 // Resolves to the path, or null if cancelled.
 ipcMain.handle('file:export', async (event, { content, defaultName, defaultDir, kind }) => {

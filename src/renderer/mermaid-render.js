@@ -217,5 +217,17 @@
     });
   }
 
-  root.MermaidRender = { render, cached, svgUrl, toPng };
+  /**
+   * The SVG as a file of its own (Copy SVG): mermaid sizes the root as width="100%" with a
+   * max-width style, which design apps read as "as wide as the page". Give it its real size.
+   */
+  function standaloneSvg({ svg, width, height }) {
+    return svg.replace(/^<svg\b[^>]*>/, (tag) => tag
+      .replace(/\swidth="[^"]*"/, '')
+      .replace(/\sheight="[^"]*"/, '')
+      .replace(/\sstyle="max-width:[^"]*"/, '')
+      .replace(/^<svg/, `<svg width="${width}" height="${height}"`));
+  }
+
+  root.MermaidRender = { render, cached, svgUrl, toPng, standaloneSvg };
 })(window);

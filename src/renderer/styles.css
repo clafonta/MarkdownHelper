@@ -881,3 +881,18 @@ body {
   user-select: none;
   -webkit-user-drag: none;
 }
+
+/* Hover buttons over a Mermaid diagram in the preview (position set by renderer.js). */
+.diagram-actions {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 2px 8px rgba(27, 31, 36, 0.12);
+}
+.diagram-actions[hidden] { display: none; }
+.diagram-actions .tool-btn.is-done { color: var(--accent); border-color: var(--accent); }

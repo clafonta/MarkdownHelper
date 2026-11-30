@@ -160,6 +160,8 @@ flowchart LR
 - **Click a diagram to zoom.** It opens over the panes, fitted to the window. Pinch, ⌘-scroll or
   **+** / **−** zoom; scroll, drag or the arrow keys pan; **0** fits, **1** is actual size,
   double-click switches between the two, and **Esc** closes.
+- **Hover a diagram** for **Copy PNG** (an image, for documents and e-mail) and **Copy SVG** (for
+  design apps like Figma or Keynote; code editors get the SVG markup). Both use the light theme.
 - Diagrams use the app's colors (Signal blue, Amber, Paper) in both light and dark mode. To style
   one diagram differently, give it its own Mermaid config, e.g. a front-matter block with
   `config: { theme: forest }` or `themeVariables`, or use `classDef` / `style` lines.

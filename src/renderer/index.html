@@ -142,6 +142,13 @@
     </div>
   </main>
 
+  <!-- Shown over the Mermaid diagram under the pointer (renderer.js "Diagram hover buttons").
+       Outside #preview on purpose: Copy and the Markdown sync read the preview's DOM. -->
+  <div id="diagram-actions" class="diagram-actions" hidden>
+    <button type="button" class="tool-btn" data-copy="png" title="Copy the diagram as a PNG image (light theme, for documents and e-mail)">Copy PNG</button>
+    <button type="button" class="tool-btn" data-copy="svg" title="Copy the diagram as SVG (for design apps; code editors get the SVG markup)">Copy SVG</button>
+  </div>
+
   <!-- A Mermaid diagram, full size: click one in the preview. Zoom with pinch / ⌘-scroll / the
        buttons, drag to pan, Escape closes (renderer.js "Diagram zoom", math in zoom-view.js). -->
   <div id="diagram-zoom" class="diagram-zoom" role="dialog" aria-label="Diagram" tabindex="-1" hidden>
