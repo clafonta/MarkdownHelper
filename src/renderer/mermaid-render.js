@@ -6,8 +6,10 @@
  * - Diagrams render one at a time (mermaid uses a shared scratch element) and are cached by
  *   theme + source, so re-rendering the preview while typing elsewhere doesn't redraw them.
  * - Results are SVG strings meant for an <img> (data: URL): an image can't run scripts or leak
- *   styles into the app. securityLevel 'strict' and htmlLabels off keep the SVG plain (no HTML in
- *   <foreignObject>), which also lets Copy turn it into a PNG through a canvas.
+ *   styles into the app. An image can't load font files either, so the brand fonts (Inter for
+ *   labels, Space Grotesk for titles) are embedded in each SVG as base64 @font-face rules.
+ *   securityLevel 'strict' and htmlLabels off keep the SVG plain (no HTML in <foreignObject>),
+ *   which also lets Copy turn it into a PNG through a canvas.
  */
 (function (root) {
   const SCRIPT = '../vendor/mermaid.min.js';
@@ -31,11 +33,47 @@
   let counter = 0;
   let configuredTheme = null;
 
-  // Brand colors on mermaid's 'base' theme (the only one that takes themeVariables). A diagram's
-  // own front-matter `config:` / %%{init}%% still overrides these. The font is a system one on
-  // purpose: mermaid measures labels with the app's fonts, but the <img> can't load our bundled
-  // fonts, so a brand font would be measured as Inter and drawn as a fallback (clipped labels).
-  const FONT = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
+  // Fonts. Mermaid sizes every box by measuring its label in this page (where fonts.css has
+  // loaded Inter), so the same font must be embedded in the SVG, or the image would draw a
+  // fallback at different widths (clipped labels). If the fonts can't be had, a system font
+  // (the same in both places) is used instead.
+  const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
+  const BRAND_FONT = `Inter, ${SYSTEM_FONT}`;
+  const TITLE_FONT = `"Space Grotesk", ${BRAND_FONT}`;
+  // Titles (pie, Gantt, front-matter `title:`) in the heading face, like the app's headings.
+  const TITLE_CSS = `[class$="TitleText"], .titleText { font-family: ${TITLE_FONT}; font-weight: 600; }`;
+  // Same split as fonts.css: Latin always, Latin Extended only when the diagram uses it.
+  const LATIN = 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
+  const LATIN_EXT = 'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF';
+  const USES_EXT = /[\u0100-\u02FF\u1D00-\u1DBF\u1E00-\u1EFF\u2C60-\u2C7F\uA720-\uA7FF\u20A0-\u20C4\u2113]/;
+  const HAS_TITLE = /<text\b[^>]*class="[^"]*(?:TitleText|titleText)[^"]*"[^>]*>\s*[^<\s]/;
+
+  let fonts = null; // { inter, interExt, grotesk, groteskExt } (base64), or false if unavailable
+  async function loadFonts() {
+    if (fonts !== null) return fonts;
+    try {
+      fonts = await root.markdownHelper.diagramFonts();
+    } catch (err) {
+      console.error('Diagram fonts unavailable, using a system font:', err);
+      fonts = false;
+    }
+    return fonts;
+  }
+
+  const face = (family, data, range) => `@font-face { font-family: '${family}'; font-weight: 400 700; src: url(data:font/woff2;base64,${data}) format('woff2'); unicode-range: ${range}; }`;
+
+  /** The SVG with @font-face rules for the faces it uses, right after the opening tag. */
+  function embedFonts(svg, source) {
+    const ext = USES_EXT.test(source);
+    const rules = [face('Inter', fonts.inter, LATIN)];
+    if (ext) rules.push(face('Inter', fonts.interExt, LATIN_EXT));
+    if (HAS_TITLE.test(svg)) {
+      rules.push(face('Space Grotesk', fonts.grotesk, LATIN));
+      if (ext) rules.push(face('Space Grotesk', fonts.groteskExt, LATIN_EXT));
+    }
+    return svg.replace(/^<svg\b[^>]*>/, (tag) => `${tag}<style>${rules.join('')}</style>`);
+  }
+
   // Mid tones, so the labels (Graphite) read on every slice, in both themes.
   const PIE = {
     pie1: '#7b8fff', pie2: '#ffc14d', pie3: '#b8bec7', pie4: '#b9c4ff', pie5: '#ffdf99', pie6: '#9aa3ae',
@@ -45,7 +83,6 @@
   const THEMES = {
     light: {
       darkMode: false,
-      fontFamily: FONT,
       fontSize: '15px',
       background: '#ffffff',
       textColor: '#1b1f24', // Graphite
@@ -92,7 +129,6 @@
     },
     dark: {
       darkMode: true,
-      fontFamily: FONT,
       fontSize: '15px',
       background: '#1b1f24', // Graphite
       textColor: '#f6f5f1', // Paper
@@ -146,13 +182,20 @@
   }
 
   async function renderNow(mermaid, source, theme) {
+    const brand = !!(await loadFonts());
+    const fontFamily = brand ? BRAND_FONT : SYSTEM_FONT;
+    if (brand) {
+      // Measure with the real faces: load the ones this diagram's characters need first.
+      await Promise.all([document.fonts.load('15px Inter', source), document.fonts.load('600 20px "Space Grotesk"', source)]);
+    }
     if (configuredTheme !== theme) {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
         theme: 'base',
-        themeVariables: THEMES[theme === 'dark' ? 'dark' : 'light'],
-        fontFamily: FONT,
+        themeVariables: { ...THEMES[theme === 'dark' ? 'dark' : 'light'], fontFamily },
+        fontFamily,
+        themeCSS: brand ? TITLE_CSS : '',
         htmlLabels: false,
         flowchart: { htmlLabels: false },
         gantt: { fontSize: 13, sectionFontSize: 13, barHeight: 26, barGap: 6, leftPadding: 80 },
@@ -163,7 +206,7 @@
     try {
       await mermaid.parse(source); // throws a readable error; render() would also add an error SVG to the page
       const { svg } = await mermaid.render(id, source);
-      return { svg, ...sizeOf(svg) };
+      return { svg: brand ? embedFonts(svg, source) : svg, ...sizeOf(svg) };
     } catch (err) {
       const message = String(err?.message || err).trim();
       return { error: message || 'This diagram has a syntax error.' };

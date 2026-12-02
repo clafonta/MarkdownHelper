@@ -616,6 +616,21 @@ ipcMain.handle('clipboard:write-rich', async (_event, { html, text }) => {
   }
 });
 
+// The brand fonts as base64, for embedding in Mermaid diagram images (an SVG shown as an <img>
+// can't load font files, and the sandboxed renderer can't fetch file:// URLs). Read once.
+let diagramFonts = null;
+ipcMain.handle('fonts:diagram', async () => {
+  if (!diagramFonts) {
+    const dir = path.join(__dirname, 'renderer', 'fonts');
+    const read = async (file) => (await fs.readFile(path.join(dir, `${file}.woff2`))).toString('base64');
+    const [inter, interExt, grotesk, groteskExt] = await Promise.all([
+      read('inter-latin'), read('inter-latin-ext'), read('space-grotesk-latin'), read('space-grotesk-latin-ext'),
+    ]);
+    diagramFonts = { inter, interExt, grotesk, groteskExt };
+  }
+  return diagramFonts;
+});
+
 // Keep native chrome (scrollbars, dialogs, window background) in sync with the app theme.
 ipcMain.on('theme:set', (_event, mode) => {
   nativeTheme.themeSource = mode === 'dark' ? 'dark' : 'light';

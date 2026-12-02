@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   copyText: (text) => ipcRenderer.invoke('clipboard:write-text', text),
   copyPng: (dataUrl) => ipcRenderer.invoke('clipboard:write-png', dataUrl), // 'data:image/png;base64,…'
   copySvg: (svg) => ipcRenderer.invoke('clipboard:write-svg', svg),
+  // { inter, interExt, grotesk, groteskExt }: the brand fonts' woff2 files as base64 (Mermaid images).
+  diagramFonts: () => ipcRenderer.invoke('fonts:diagram'),
   // Save a converted copy (kind: 'markdown' | 'csv') via a Save dialog; resolves to the path or null.
   exportFile: (content, { defaultName, defaultDir, kind }) => ipcRenderer.invoke('file:export', { content, defaultName, defaultDir, kind }),
   // Native Format menu at (x, y) in the window; resolves when it closes. Picks arrive as 'format'.

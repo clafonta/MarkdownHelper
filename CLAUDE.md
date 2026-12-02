@@ -181,8 +181,11 @@ dark mode toggle (right).
   SVG, so they need no DOMPurify pass: an image can't run scripts or leak styles.
   Brand colors via mermaid's `base` theme + `THEMES` in mermaid-render.js (mermaid 12's "neo" look:
   `gradientStart`/`gradientStop` set to one color, else borders fade Signal → Amber); a diagram's own
-  front-matter config still wins. System font on purpose (labels are measured with the page's fonts
-  but the `<img>` can't load ours). Clicking a diagram opens `#diagram-zoom` ("Diagram zoom" in
+  front-matter config still wins. Brand fonts are embedded per SVG (`embedFonts`: base64
+  @font-face from `fonts:diagram` IPC; Inter always, Space Grotesk only if there's a title, Latin
+  Extended only if the source uses it). Mermaid measures labels in the page, so the page must have
+  the same faces loaded first (`document.fonts.load` per render); without the fonts it falls back to
+  a system font in both places. Clicking a diagram opens `#diagram-zoom` ("Diagram zoom" in
   renderer.js): the `<img>` is resized, not CSS-scaled, so the SVG stays sharp.
   Hovering one shows `#diagram-actions` (Copy PNG / SVG), a single toolbar **outside** `#preview`
   (Copy and the Markdown sync read the preview DOM) placed over the hovered block. `clipboard:write-png`
