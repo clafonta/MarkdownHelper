@@ -39,7 +39,8 @@ dark mode toggle (right).
   `<html>` before the first paint (header room for the traffic lights, no light flash). Anything the
   first paint depends on goes here, not in renderer.js (loaded last).
 - `src/renderer/` – loaded as classic `<script>` tags in this order:
-  - `tools.js` – pure text transforms: `removeNewlines`, `formatTables` (window.MarkdownTools)
+  - `tools.js` – pure text transforms: `quickScrub` (selection only: `applyTool(..., { selectionOnly })`),
+    `joinLines`, `formatTables` (window.MarkdownTools)
   - `scroll-map.js` – pure sync-scroll math (window.ScrollMap)
   - `zoom-view.js` – pure zoom/pan math for the diagram zoom view (window.ZoomView)
   - `data-preview.js` – pure CSV/TSV parsing and JSON pretty-print/error location (window.DataPreview)

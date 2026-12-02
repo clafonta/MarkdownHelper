@@ -13,7 +13,62 @@
   const INDENTED_CODE = /^( {4}|\t)/;
   const QUOTE = /^(\s{0,3}>\s?)(.*)$/;
 
-  // ---------- Remove new lines ----------
+  // ---------- Quick scrub ----------
+
+  /**
+   * A blunt clean-up for text copied out of a terminal, a PDF or an e-mail (the editor only
+   * applies it to a selection):
+   * - removes every vertical pipe (`|`, `\\|`, box-drawing `│`), every line's indentation and
+   *   trailing padding, and collapses runs of spaces and tabs into one space;
+   * - rejoins wrapped lines: a line indented further than the line that started its item or
+   *   paragraph (a terminal's wrapped bullet), or a line starting with a lowercase letter after
+   *   a line that doesn't end in a period (even across blank lines, which are then dropped), is
+   *   joined onto the line above;
+   * - then joins the lines of each plain paragraph (`joinLines`).
+   * List items and blank lines otherwise start a new line; table rows (a line starting with a
+   * pipe, or with two or more) always stay on their own line. Unlike the other tools it does not
+   * protect Markdown structure (tables lose their pipes, nested lists their indentation).
+   */
+  function quickScrub(text) {
+    const PIPE = /\\?\||[\u2502\u2503]/g;
+    const out = []; // { text, row }
+    let blockIndent = null; // indent of the line that started the current item / paragraph
+    text.replace(/\r\n?/g, '\n').split('\n').forEach((raw) => {
+      // A table row (starts with a pipe, or has two or more) always stays on its own line.
+      const row = /^\s*(\||[\u2502\u2503])/.test(raw) || (raw.match(PIPE) || []).length >= 2;
+      const indent = raw.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
+      const content = raw.replace(PIPE, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+      const prev = out[out.length - 1];
+      // The last line with text, looking past blank lines (a lowercase continuation may follow
+      // a blank line, e.g. a sentence broken across a paragraph gap).
+      let last = out.length - 1;
+      while (last >= 0 && !out[last].text) last -= 1;
+      const lastText = last >= 0 ? out[last] : null;
+      const hanging = blockIndent !== null && indent > blockIndent && !LIST_ITEM.test(content);
+      const continues = /^\p{Ll}/u.test(content) && lastText && !lastText.row
+        && !lastText.text.endsWith('.');
+      if (content && !row && hanging && prev?.text && !prev.row) {
+        prev.text += ` ${content}`;
+      } else if (content && !row && continues) {
+        out.length = last + 1; // drop the blank lines in between
+        lastText.text += ` ${content}`;
+      } else {
+        out.push({ text: content, row });
+        blockIndent = content ? indent : null;
+      }
+    });
+    // Join plain paragraph lines, one run of non-row lines at a time.
+    const parts = [];
+    let run = [];
+    const flush = () => { if (run.length) parts.push(joinLines(run.join('\n'))); run = []; };
+    out.forEach((line) => {
+      if (line.row) { flush(); parts.push(line.text); } else run.push(line.text);
+    });
+    flush();
+    return parts.join('\n');
+  }
+
+  // ---------- Join lines ----------
 
   /**
    * Joins hard-wrapped lines inside each plain paragraph into a single line. Handy for text
@@ -21,7 +76,7 @@
    * code, headings, rules and HTML blocks are copied through untouched, and blockquote
    * paragraphs are joined while keeping a single `>` marker.
    */
-  function removeNewlines(text) {
+  function joinLines(text) {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     const tableLines = findTableLines(lines);
     const out = [];
@@ -1144,7 +1199,7 @@
   }
 
   const api = {
-    removeNewlines, formatTables, changeCase, cleanUpText, toTable, toggleEmphasis, toggleInline,
+    quickScrub, joinLines, formatTables, changeCase, cleanUpText, toTable, toggleEmphasis, toggleInline,
     inlineStylesAt, blockTypeAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
     delimitedToMarkdown, markdownTableToCsv,
   };

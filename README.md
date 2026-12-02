@@ -228,8 +228,16 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
     line break) and squeezes multiple blank lines into one
 
   Code and tables are left alone.
-- **Remove New Lines** – joins hard-wrapped lines inside each paragraph. Tables, lists, code,
-  headings and HTML are left untouched; quoted paragraphs keep a single `>`.
+- **Quick Scrub** (selected text only; greyed out with nothing selected) – cleans up text copied
+  from a terminal, a PDF or an e-mail: removes vertical pipes (`|`, `│`), indentation and
+  trailing padding, collapses double spaces into one, and rejoins wrapped lines into whole
+  paragraphs and bullets. A line is joined onto the one above when it's indented further than
+  the line that started its bullet or paragraph, when it starts with a lowercase letter and the
+  line above doesn't end in a period (even across blank lines, which are then removed), or
+  when both are plain paragraph lines. List items (unless they continue in lowercase) and blank
+  lines otherwise start a new line, and table rows (lines starting with a pipe, or with two or
+  more) always stay on their own lines. Unlike the other tools it doesn't protect Markdown
+  structure, so tables lose their pipes and nested lists lose their indentation.
 - **Format Tables** – repairs tables whose rows were merged onto one line and aligns every column.
 - **Convert to Table** – turns rows pasted from a spreadsheet, a CSV or a PDF (separated by tabs,
   commas, semicolons or runs of spaces) into an aligned Markdown table, first row as the header.
@@ -246,8 +254,8 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
     `&nbsp;`, reference link definitions, and front matter at the top. In other files (code,
     JSON, CSV, …) every word is changed.
 
-All of them apply to the selection, or to the whole document when nothing is selected. Cmd+Z
-undoes them. Clean Up, Remove New Lines, Format Tables and Convert to Table are only available
+All of them except Quick Scrub apply to the selection, or to the whole document when nothing is
+selected. Cmd+Z undoes them. Clean Up, Quick Scrub, Format Tables and Convert to Table are only available
 for Markdown and text files.
 
 In the preview header:

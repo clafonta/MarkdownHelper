@@ -447,7 +447,8 @@ function formatMenuTemplate(send, state, { context = false } = {}) {
     ...(state.dataTable ? [...convertItems(item), SEPARATOR] : []),
     menuHeading('Clean Up'),
     { label: 'Clean Up Pasted Text', click: () => send('clean-up'), ...markdownOnly },
-    { label: 'Remove New Lines', click: () => send('remove-newlines'), ...markdownOnly },
+    // Selection only: it rewrites structure too bluntly to run on a whole document.
+    { label: 'Quick Scrub', click: () => send('quick-scrub'), enabled: markdownTools && !!state.hasSelection },
     { label: 'Format Tables', click: () => send('format-tables'), ...markdownOnly },
     { label: 'Convert to Table', click: () => send('convert-table'), ...markdownOnly },
     SEPARATOR,

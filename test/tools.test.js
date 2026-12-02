@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { formatTables, removeNewlines } = require('../src/renderer/tools.js');
+const { formatTables, quickScrub, joinLines } = require('../src/renderer/tools.js');
 
 const GOOD = [
   '| Shortcut | Action |',
@@ -82,11 +82,68 @@ test('formats multiple tables and keeps trailing newline', () => {
   assert.equal(formatTables(input), '| a   | b   |\n| --- | --- |\n\ntext\n\n| c   |\n| --- |\n');
 });
 
-test('removeNewlines still joins paragraph lines', () => {
-  assert.equal(removeNewlines('a\nb\n\nc\nd\n'), 'a b\n\nc d\n');
+test('quickScrub removes pipes, leading indentation and double spaces', () => {
+  const input = '| Name  | Qty |\n|-------|-----|\n|  Apples |  3 |\n\n    indented   line\n\n\tTabbed\there\n\nKeep a|b and a\\|c';
+  assert.equal(quickScrub(input),
+    'Name Qty\n------- -----\nApples 3\n\nindented line\n\nTabbed\there\n\nKeep a b and a c');
 });
 
-test('removeNewlines leaves tables, lists, code and headings alone', () => {
+test('quickScrub joins a lowercase line across blank lines', () => {
+  assert.equal(quickScrub('This is a line that should be appended\n\nand this.'),
+    'This is a line that should be appended and this.');
+  assert.equal(quickScrub('first part\n\n\n  second part'), 'first part second part');
+  assert.equal(quickScrub('Ends here.\n\nnew paragraph'), 'Ends here.\n\nnew paragraph');
+  assert.equal(quickScrub('No period\n\nUppercase start'), 'No period\n\nUppercase start');
+  assert.equal(quickScrub('| a | b |\n\nlowercase'), 'a b\n\nlowercase');
+});
+
+test('quickScrub keeps table rows on their own lines', () => {
+  assert.equal(quickScrub('| Name | Qty |\n|------|-----|\n| apples | 3 |\nmore text\nhere'),
+    'Name Qty\n------ -----\napples 3\nmore text here');
+  assert.equal(quickScrub('│ a │ b │\n│ c │ d │'), 'a b\nc d');
+  assert.equal(quickScrub('Intro without period\n| x | y |'), 'Intro without period\nx y');
+  assert.equal(quickScrub('keep a|b\nand more'), 'keep a b and more');
+});
+
+test('quickScrub keeps line breaks and blank lines, normalizes CRLF', () => {
+  assert.equal(quickScrub('a  b\r\n\r\n   C  \r\n'), 'a b\n\nC\n');
+});
+
+test('quickScrub rejoins terminal-wrapped bullets', () => {
+  const pad = ' '.repeat(40);
+  const input = [
+    `  Decisions for you:${pad}`,
+    `  - "Double spaces" appears twice. If you meant something else, tell me and I'll${pad}`,
+    `    add it.${pad}`,
+    `  - The old behaviour is gone. If you still${pad}`,
+    `    want joining, I can fold it into Quick Scrub or bring it back as its own menu item.${pad}`,
+    `      - nested item that`,
+    `        wraps`,
+    `  Next paragraph`,
+  ].join('\n');
+  assert.equal(quickScrub(input), [
+    'Decisions for you:',
+    `- "Double spaces" appears twice. If you meant something else, tell me and I'll add it.`,
+    '- The old behaviour is gone. If you still want joining, I can fold it into Quick Scrub or bring it back as its own menu item.',
+    '- nested item that wraps',
+    'Next paragraph',
+  ].join('\n'));
+});
+
+test('quickScrub removes box-drawing pipes', () => {
+  assert.equal(quickScrub('│ a │ b │'), 'a b');
+});
+
+test('quickScrub leaves clean text alone', () => {
+  const doc = '# Title\n\nA sentence with single spaces.\n- item\n';
+  assert.equal(quickScrub(doc), doc);
+});
+
+test('joinLines still joins paragraph lines', () => {
+  assert.equal(joinLines('a\nb\n\nc\nd\n'), 'a b\n\nc d\n');
+});
+
+test('joinLines leaves tables, lists, code and headings alone', () => {
   const input = [
     '# Heading',
     'wrapped paragraph',
@@ -117,22 +174,34 @@ test('removeNewlines leaves tables, lists, code and headings alone', () => {
   const expected = input
     .replace('wrapped paragraph\ncontinues here', 'wrapped paragraph continues here')
     .replace('last\npara', 'last para');
-  assert.equal(removeNewlines(input), expected);
+  assert.equal(joinLines(input), expected);
 });
 
-test('removeNewlines joins blockquote paragraphs under one marker', () => {
+test('joinLines joins blockquote paragraphs under one marker', () => {
   const input = '> Tip: select some text\n> to only join lines.\n\n> - a\n> - b';
-  assert.equal(removeNewlines(input), '> Tip: select some text to only join lines.\n\n> - a\n> - b');
+  assert.equal(joinLines(input), '> Tip: select some text to only join lines.\n\n> - a\n> - b');
 });
 
-test('removeNewlines does not break a table directly after a paragraph', () => {
+test('joinLines does not break a table directly after a paragraph', () => {
   const input = 'Intro line\nwraps\n| a | b |\n| --- | --- |\n| 1 | 2 |';
-  assert.equal(removeNewlines(input), 'Intro line wraps\n| a | b |\n| --- | --- |\n| 1 | 2 |');
+  assert.equal(joinLines(input), 'Intro line wraps\n| a | b |\n| --- | --- |\n| 1 | 2 |');
 });
 
-test('removeNewlines leaves the welcome document structure intact', () => {
+test('joinLines leaves the welcome document structure intact', () => {
   const doc = '## Features\n\n- Live preview\n- Dark mode\n\n```js\nconsole.log(1);\n```\n\n| Shortcut | Action |\n| -------- | ------ |\n| Cmd + Z  | Undo   |\n';
-  assert.equal(removeNewlines(doc), doc);
+  assert.equal(joinLines(doc), doc);
+});
+
+test('quickScrub joins paragraph lines the terminal wrapped at the same indent', () => {
+  const input = '  First line of a paragraph   \n  That the terminal wrapped.   \n\n  - a bullet\n  - another';
+  assert.equal(quickScrub(input),
+    'First line of a paragraph That the terminal wrapped.\n\n- a bullet\n- another');
+});
+
+test('quickScrub joins a lowercase line onto a line that does not end in a period', () => {
+  assert.equal(quickScrub('- a bullet that\nwraps here.\n- next'), '- a bullet that wraps here.\n- next');
+  assert.equal(quickScrub('- ends a sentence.\nlowercase start'), '- ends a sentence.\nlowercase start');
+  assert.equal(quickScrub('- no period\nUppercase start'), '- no period\nUppercase start');
 });
 
 // ---------- changeCase ----------

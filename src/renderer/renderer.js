@@ -1455,7 +1455,7 @@
   const previewFrame = document.getElementById('preview-frame');
   const previewNone = document.getElementById('preview-none');
   const editorTitle = document.getElementById('editor-title');
-  let markdownTools = true; // Remove new lines / Format tables only make sense for Markdown & text
+  let markdownTools = true; // Quick Scrub / Format tables only make sense for Markdown & text
   let caseMode = 'markdown'; // Text format: Markdown-aware, or 'literal' for code and data files
   let kind = null; // set by applyKind() when a document loads
   let htmlFresh = true; // next HTML render is a newly opened document: no delay, start at the top
@@ -1842,7 +1842,7 @@
 
   // ---------- Tools ----------
   const {
-    removeNewlines, formatTables, changeCase, cleanUpText, toTable,
+    quickScrub, formatTables, changeCase, cleanUpText, toTable,
   } = window.MarkdownTools;
 
   // Replace text through execCommand, like typing: the textarea keeps its scroll position and
@@ -1879,9 +1879,10 @@
    * blank lines) instead of the whole document.
    * The transform gets `{ wholeDocument }` as its second argument.
    */
-  function applyTool(transform, { wholeLines = false, block = false } = {}) {
+  function applyTool(transform, { wholeLines = false, block = false, selectionOnly = false } = {}) {
     const { value } = editor;
     let { selectionStart: s, selectionEnd: e } = editor;
+    if (s === e && selectionOnly) return; // e.g. Quick Scrub: never the whole document
     if (s === e && block) {
       const lines = value.split('\n');
       let row = value.slice(0, s).split('\n').length - 1;
@@ -1934,6 +1935,7 @@
     const table = block === 'table' ? T.tableAt(value, s) : null;
     return {
       markdownTools,
+      hasSelection: s !== e,
       ...T.inlineStylesAt(value, s, e),
       block,
       table: table && { align: table.align, header: table.header },
@@ -1955,7 +1957,7 @@
       'table-delete-row', 'table-delete-col', 'table-delete', 'table-align-left', 'table-align-center',
       'table-align-right'].map((c) => [c, tableCommandAt(c)])),
     'clean-up': () => markdownTools && applyTool(cleanUpText),
-    'remove-newlines': () => markdownTools && applyTool(removeNewlines),
+    'quick-scrub': () => markdownTools && applyTool(quickScrub, { selectionOnly: true }),
     'format-tables': () => markdownTools && applyTool(formatTables, { wholeLines: true }),
     'convert-table': () => markdownTools && applyTool(toTable, { wholeLines: true, block: true }),
     uppercase: () => applyTool(caseTool('upper')),
