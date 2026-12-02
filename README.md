@@ -236,8 +236,9 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
   the line that started its bullet or paragraph, when it starts with a lowercase letter and the
   line above doesn't end in a period (even across blank lines, which are then removed), or
   when both are plain paragraph lines. List items (unless they continue in lowercase) and blank
-  lines otherwise start a new line, and table rows (lines starting with a pipe, or with two or
-  more) always stay on their own lines. Unlike the other tools it doesn't protect Markdown
+  lines otherwise start a new line, and table rows (two or more pipes, at least one after any
+  leading ones) always stay on their own lines. Pipes at the start of a line used as a quote
+  marker (`| quoted text`) are removed and the quoted lines rejoined. Unlike the other tools it doesn't protect Markdown
   structure, so tables lose their pipes and nested lists lose their indentation.
 - **Format Tables** – repairs tables whose rows were merged onto one line and aligns every column.
 - **Convert to Table** – turns rows pasted from a spreadsheet, a CSV or a PDF (separated by tabs,

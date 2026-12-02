@@ -97,6 +97,14 @@ test('quickScrub joins a lowercase line across blank lines', () => {
   assert.equal(quickScrub('| a | b |\n\nlowercase'), 'a b\n\nlowercase');
 });
 
+test('quickScrub removes leading quote pipes and rejoins the quoted text', () => {
+  assert.equal(quickScrub('| This is quoted text that\n| wraps onto the next line.'),
+    'This is quoted text that wraps onto the next line.');
+  assert.equal(quickScrub('  │ │ nested quote\n  │ │ continues'), 'nested quote continues');
+  assert.equal(quickScrub('| First paragraph.\n|\n| Second paragraph.'), 'First paragraph.\n\nSecond paragraph.');
+  assert.equal(quickScrub('| a | b |\n| c | d |'), 'a b\nc d'); // still a table
+});
+
 test('quickScrub keeps table rows on their own lines', () => {
   assert.equal(quickScrub('| Name | Qty |\n|------|-----|\n| apples | 3 |\nmore text\nhere'),
     'Name Qty\n------ -----\napples 3\nmore text here');

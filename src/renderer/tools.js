@@ -25,8 +25,9 @@
    *   a line that doesn't end in a period (even across blank lines, which are then dropped), is
    *   joined onto the line above;
    * - then joins the lines of each plain paragraph (`joinLines`).
-   * List items and blank lines otherwise start a new line; table rows (a line starting with a
-   * pipe, or with two or more) always stay on their own line. Unlike the other tools it does not
+   * List items and blank lines otherwise start a new line; table rows (two or more pipes, at
+   * least one after any leading ones) always stay on their own line. Leading pipes alone are a
+   * quote marker (`| quoted text`): removed, and the line joins like any other. Unlike the other tools it does not
    * protect Markdown structure (tables lose their pipes, nested lists their indentation).
    */
   function quickScrub(text) {
@@ -34,8 +35,12 @@
     const out = []; // { text, row }
     let blockIndent = null; // indent of the line that started the current item / paragraph
     text.replace(/\r\n?/g, '\n').split('\n').forEach((raw) => {
-      // A table row (starts with a pipe, or has two or more) always stays on its own line.
-      const row = /^\s*(\||[\u2502\u2503])/.test(raw) || (raw.match(PIPE) || []).length >= 2;
+      // Leading pipes (`| quoted text`, `│ │ nested`) are a quote marker, not a table: a line is
+      // a table row, which always stays on its own line, only if it has two or more pipes and
+      // at least one is left after the leading ones.
+      const rest = raw.replace(/^[ \t]*(?:(?:\\?\||[\u2502\u2503])[ \t]*)+/, '');
+      const row = (raw.match(PIPE) || []).length >= 2 && PIPE.test(rest);
+      PIPE.lastIndex = 0;
       const indent = raw.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
       const content = raw.replace(PIPE, ' ').replace(/[ \t]{2,}/g, ' ').trim();
       const prev = out[out.length - 1];
