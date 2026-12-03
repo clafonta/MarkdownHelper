@@ -49,6 +49,8 @@ dark mode toggle (right).
   - `html-to-markdown.js` – preview DOM → Markdown (`blocksToMarkdown`) and `patchSource`
     (3-way: keep the user's own Markdown where an edit didn't touch it) (window.HtmlToMarkdown)
   - `undo-history.js` – app-owned undo/redo snapshots shared by both panes (window.UndoHistory)
+  - `tab-list.js` – pure tab bookkeeping: `placeOpen` (activate / replace / new), `indexAfterClose`,
+    `cycle` (window.TabList)
   - `text-diff.js` – `changedRanges(old, new)`: what a format command added, minus whitespace/dash
     padding, for the editor highlight (window.TextDiff)
   - `find.js` – Find & Replace matching: `findMatches` (literal, case / whole-word options),
@@ -127,22 +129,33 @@ dark mode toggle (right).
   out like `.editor-mirror`, since the textarea doesn't paint its selection while the find field
   has focus); the current match is also the editor selection. `updateDirty` calls
   `refreshFind()`, so any text change (typing, preview sync, undo, tools) re-searches.
-- Unsaved-text recovery: renderer keeps a copy per open document (`docId`, written by
+- Tabs ("Tabs" in renderer.js): one shared editor + preview; `doc` is the active tab. Each tab
+  (`makeTab`) holds its text while inactive (`textOf(tab)`), selection, scroll positions, its own
+  `history`, `jsonView`, `indentUnit` and recovery state; `activateTab` stashes the old one and
+  swaps these module variables in. Opens go through `openDocument` → `TabList.placeOpen`: an
+  already-open file is activated, a blank Untitled tab (welcome text) is replaced, sidebar
+  browsing (`transient`) reuses one clean browsing tab, else a new tab after the active one.
+  `closeTab` (⌘W) confirms per tab; closing the last tab closes the window (`respondToClose(true)`).
+  Window close / quit: `confirmCloseAll` ("Review Changes…" dialog when 2+ are dirty, then one
+  prompt per tab). `doc:state` reports `dirty` = any tab. ⌘T = new tab, ⌘N = new window
+  (`createWindow({ blank: true })`, `?blank` → empty Untitled instead of the welcome text).
+  The tab row (`#tab-bar`, in `.doc-area` above `.panes`) only shows with 2+ tabs.
+- Unsaved-text recovery: renderer keeps a copy per open tab (its `id`, written by
   `saveRecovery` 1 s after a change via `noteRecovery` in `updateDirty`; deleted when the doc is
-  clean). `flushRecovery()` writes it immediately before a document is replaced (`loadDocument`)
-  or a window closes after "Don't Save". Storage: `recovery:*` IPC in main → userData/Recovery/
+  clean). `flushRecovery(tab)` writes it immediately when a tab or window closes after "Don't Save". Storage: `recovery:*` IPC in main → userData/Recovery/
   `<id>.json` (written via tmp + rename; ids validated; >7 days pruned). `recovery:list` answers
   only the first window per launch; the renderer shows `#recovery-bar`.
 - Folder sidebar right-click: `folderMenuTemplate` in main → `folder-action` → `runFolderAction`
   in renderer.js. Names are typed inline (`nameField`; `treeEditing` blocks tree refreshes while
   it's open). File ops are `entry:*` IPC handlers in main; every path goes through
   `inOpenFolder()` (main tracks each window's folder in `folderRoots`), names through
-  `checkName()`. Rename/trash of the open document's file (or a parent folder) updates
-  `doc.filePath` (`movedOnDisk`; trashed → Untitled, dirty). Electron 45 `clipboard.writeText` is
+  `checkName()`. Rename/trash of an open tab's file (or a parent folder) updates every such
+  tab's `filePath` (`tabsUnder`, `movedOnDisk`; trashed → Untitled, dirty). Electron 45 `clipboard.writeText` is
   async.
-- Folder sidebar keyboard: clicks open with `openFile(path, { focusEditor: false })` so focus stays
-  in the tree; Up/Down (`openOnArrow`, 120 ms debounce) open the file landed on unless `doc.dirty`;
-  Enter opens + focuses the editor. `openSeq` makes the last of overlapping opens win.
+- Folder sidebar keyboard: clicks open with `openFile(path, { focusEditor: false, transient: true })`
+  so focus stays in the tree; Up/Down (`openOnArrow`, 120 ms debounce) browse the same way;
+  Enter / double-click open for real (+ Enter focuses the editor). `openSeq` makes the last of
+  overlapping browsing opens win.
 - Typing in the editor (Markdown/text): Enter → `continueList`, Tab/Shift+Tab → `indentLines`
   (tools.js, pure, tested in test/list-typing.test.js), applied with `applyEdit` (one undo step).
   They return null where the key should do its normal thing. Both renumber numbered lists
@@ -173,8 +186,8 @@ dark mode toggle (right).
   re-rendered debounced; code → no preview. Copy/sync are off for code and svg.
   Anything touching the preview scroll position goes through `previewScroller()`.
 - JSON tree (renderer.js `jsonView`): open/closed state is kept by path (`$/"key"/3`) in
-  `open`/`closed` sets plus a default `depth`, so it survives re-renders while typing; reset per
-  document in `loadDocument`. Closed nodes' children aren't rendered. Each row carries `data-line`
+  `open`/`closed` sets plus a default `depth`, so it survives re-renders while typing; one per tab
+  (`makeTab`). Closed nodes' children aren't rendered. Each row carries `data-line`
   (from `parseJsonTree`) for sync scroll. Copy for JSON exports the pretty text, not the widget.
 - Mermaid: ```mermaid blocks (and `.mmd`/`.mermaid` files) become `.mermaid-diagram` blocks with
   `data-line`, filled asynchronously with an `<img>` of the SVG. Rendered as images, not inline

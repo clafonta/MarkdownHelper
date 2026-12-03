@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   closeFolder: () => ipcRenderer.send('folder:close'),
   isFolder: (p) => ipcRenderer.invoke('path:is-folder', p),
   confirmUnsaved: (fileName) => ipcRenderer.invoke('dialog:confirm-unsaved', fileName),
+  // Closing a window with several unsaved tabs: 'review' | 'discard' | 'cancel'.
+  confirmUnsavedMany: (count) => ipcRenderer.invoke('dialog:confirm-unsaved-many', count),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   copyRich: (html, text) => ipcRenderer.invoke('clipboard:write-rich', { html, text }),
   copyText: (text) => ipcRenderer.invoke('clipboard:write-text', text),
@@ -46,12 +48,13 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   listRecovery: () => ipcRenderer.invoke('recovery:list'), // → [{ id, filePath, name, updatedAt, preview }]
   readRecovery: (id) => ipcRenderer.invoke('recovery:read', id), // → { filePath, content }
 
-  // Document state / window lifecycle
+  // Document state / window lifecycle. dirty: any tab has unsaved changes.
   reportState: (filePath, dirty) => ipcRenderer.send('doc:state', { filePath, dirty }),
+  // Answers 'request-close'; also sent unasked (true) when the last tab is closed.
   respondToClose: (proceed) => ipcRenderer.send('app:close-response', proceed),
 
   // Menu commands: 'new' | 'open' | 'open-folder' | 'save' | 'save-as' | 'copy-formatted' |
-  // 'undo' | 'redo' |
+  // 'undo' | 'redo' | 'close-tab' | 'next-tab' | 'previous-tab' |
   // 'request-close', plus 'open-path' / 'open-folder-path' with a path argument and 'format' with
   // a FORMAT_COMMANDS key from renderer.js ('clean-up', 'uppercase', 'convert-table', …).
   onCommand: (handler) => {
@@ -64,6 +67,9 @@ contextBridge.exposeInMainWorld('markdownHelper', {
       'menu:copy-formatted': 'copy-formatted',
       'menu:undo': 'undo',
       'menu:redo': 'redo',
+      'menu:close-tab': 'close-tab',
+      'menu:next-tab': 'next-tab',
+      'menu:previous-tab': 'previous-tab',
       'app:request-close': 'request-close',
     };
     for (const [channel, command] of Object.entries(map)) {

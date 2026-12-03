@@ -430,11 +430,9 @@
   // a node is open if the user opened it, or else if it's shallower than the default depth and
   // the user hasn't closed it. Children of closed nodes aren't rendered at all (big files stay fast).
   const JSON_AUTO_EXPAND_LIMIT = 1500; // containers; bigger files start with only 2 levels open
-  const jsonView = { tree: null, open: new Set(), closed: new Set(), depth: Infinity };
-  function resetJsonView() {
-    Object.assign(jsonView, { tree: null, open: new Set(), closed: new Set(), depth: Infinity });
-    jsonView.fresh = true;
-  }
+  // Per document (each tab has its own; see "Tabs").
+  const newJsonView = () => ({ tree: null, open: new Set(), closed: new Set(), depth: Infinity, fresh: true });
+  let jsonView = newJsonView();
 
   const isContainer = (node) => node.type === 'object' || node.type === 'array';
   const childrenOf = (node) => (node.type === 'object'
@@ -1372,7 +1370,7 @@
   });
 
   // ---------- Undo / redo: one history for both panes (see undo-history.js) ----------
-  const history = window.UndoHistory.createHistory();
+  let history = window.UndoHistory.createHistory(); // the active tab's (see "Tabs")
   const editorSelection = () => [editor.selectionStart, editor.selectionEnd];
   let toolEdit = false; // replaceRange() is running: a step of its own, never merged with typing
   const INPUT_GROUPS = {
@@ -1784,7 +1782,7 @@
   copyBtn.addEventListener('click', copyFormatted);
 
   // Tab indents instead of moving focus: a real tab where the format needs one (Makefile, Go, TSV)
-  // or the file is already tab-indented, otherwise two spaces. Set per document in loadDocument().
+  // or the file is already tab-indented, otherwise two spaces. Set per document (makeTab()).
   // Tab / Shift+Tab on a Markdown list item nest it / bring it up a level, and with several lines
   // selected indent / outdent them all. Enter continues a Markdown list or quote; on an empty
   // item it ends the list (tools.js continueList / indentLines). Shift+Enter: a plain newline.
@@ -2314,57 +2312,65 @@
   // ---------- Document (open / save / dirty tracking) ----------
   const docNameEl = document.getElementById('doc-name');
   const docDirtyEl = document.getElementById('doc-dirty');
-  // eol: the file's line ending, restored on save (the textarea itself only ever holds \n).
-  const doc = { filePath: null, savedContent: '', dirty: false, eol: '\n' };
+  // The active tab's document (see "Tabs" below for what a tab holds). eol: the file's line
+  // ending, restored on save (the textarea itself only ever holds \n).
+  let doc = null;
 
   const baseName = (p) => (p ? p.split(/[\\/]/).pop() : 'Untitled');
 
   function updateDirty() {
     const dirty = editor.value !== doc.savedContent;
-    noteRecovery(dirty);
+    noteRecovery(doc, dirty);
     refreshFind();
-    if (dirty === doc.dirty && docNameEl.textContent === baseName(doc.filePath)) return;
+    const kept = dirty && doc.transient; // an edited browsing tab stays open (see tab-list.js)
+    if (kept) doc.transient = false;
+    if (!kept && dirty === doc.dirty && docNameEl.textContent === baseName(doc.filePath)) return;
     doc.dirty = dirty;
     docNameEl.textContent = baseName(doc.filePath);
     docNameEl.title = doc.filePath || '';
     docDirtyEl.hidden = !dirty;
-    bridge.reportState?.(doc.filePath, dirty);
+    renderTabs();
+    reportState();
   }
   editor.addEventListener('input', updateDirty);
 
+  /** Tells main the window's file (title bar, proxy icon) and whether any tab has unsaved changes. */
+  function reportState() {
+    bridge.reportState?.(doc.filePath, tabs.some((t) => t.dirty));
+  }
+
   // ---------- Recovering unsaved text (storage in main.js, "Recovering unsaved text") ----------
-  // While the document has unsaved changes, a copy of its text is kept (a second after the last
-  // change). Saving deletes it. "Don't Save" (closing, quitting, opening another file) keeps it:
-  // the copy is written right away then, and the next launch offers it in the recovery bar.
+  // While a document has unsaved changes, a copy of its text is kept (a second after the last
+  // change), one per tab. Saving deletes it. "Don't Save" (closing a tab or the window, quitting)
+  // keeps it: the copy is written right away then, and the next launch offers it in the
+  // recovery bar.
   const RECOVERY_DELAY = 1000;
   const newDocId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  let docId = newDocId(); // which recovery copy belongs to the open document
-  let recoveryTimer = 0;
-  let recoveryStored = false;
 
-  function noteRecovery(dirty) {
-    clearTimeout(recoveryTimer);
-    recoveryTimer = 0;
+  function noteRecovery(tab, dirty) {
+    clearTimeout(tab.recoveryTimer);
+    tab.recoveryTimer = 0;
     if (dirty) {
-      recoveryTimer = setTimeout(saveRecovery, RECOVERY_DELAY);
-    } else if (recoveryStored) {
-      recoveryStored = false;
-      bridge.deleteRecovery?.(docId).catch(console.error);
+      tab.recoveryTimer = setTimeout(() => saveRecovery(tab), RECOVERY_DELAY);
+    } else if (tab.recoveryStored) {
+      tab.recoveryStored = false;
+      bridge.deleteRecovery?.(tab.id).catch(console.error);
     }
   }
 
-  async function saveRecovery() {
-    recoveryTimer = 0;
-    if (editor.value === doc.savedContent || !bridge.saveRecovery) return;
-    recoveryStored = true;
-    try { await bridge.saveRecovery(docId, doc.filePath, editor.value); } catch (err) { console.error(err); }
+  async function saveRecovery(tab) {
+    tab.recoveryTimer = 0;
+    const text = textOf(tab);
+    if (text === tab.savedContent || !bridge.saveRecovery) return;
+    tab.recoveryStored = true;
+    try { await bridge.saveRecovery(tab.id, tab.filePath, text); } catch (err) { console.error(err); }
   }
 
-  /** Writes a pending copy now (before the document is closed or replaced without saving). */
-  async function flushRecovery() {
-    if (!recoveryTimer) return;
-    clearTimeout(recoveryTimer);
-    await saveRecovery();
+  /** Writes a pending copy now (before the document is closed without saving). */
+  async function flushRecovery(tab) {
+    if (!tab.recoveryTimer) return;
+    clearTimeout(tab.recoveryTimer);
+    await saveRecovery(tab);
   }
 
   const recoveryBar = document.getElementById('recovery-bar');
@@ -2418,19 +2424,18 @@
   }
 
   /**
-   * Opens recovered text as the file it belonged to (Edited; Save writes there, Cmd+Z goes back
-   * to what's on disk), or as an Untitled document if that file is gone.
+   * Opens recovered text in a tab as the file it belonged to (Edited; Save writes there, Cmd+Z
+   * goes back to what's on disk), or as an Untitled document if that file is gone.
    */
   async function openRecovered(entry, li) {
-    if (!(await confirmDiscard())) return;
     try {
       const { filePath, content } = await bridge.readRecovery(entry.id);
       let disk = null;
       if (filePath) {
         try { disk = await bridge.openPath(filePath); } catch { disk = null; } // moved or deleted
       }
-      if (disk) loadDocument(disk.filePath, disk.content, disk.eol);
-      else loadDocument(null, '');
+      if (disk) openDocument(disk.filePath, disk.content, disk.eol);
+      else openDocument(null, '', '\n');
       replaceRange(0, editor.value.length, content); // an undo step back to the saved text
       editor.setSelectionRange(0, 0);
       editor.scrollTop = 0;
@@ -2443,29 +2448,210 @@
     }
   }
 
-  function loadDocument(filePath, content, eol = '\n', { focusEditor = true } = {}) {
-    flushRecovery(); // the document being replaced keeps its copy if it wasn't saved
-    docId = newDocId();
-    recoveryStored = false;
-    doc.filePath = filePath;
-    doc.eol = eol;
-    applyKind(filePath);
-    htmlFresh = true;
-    resetJsonView();
-    const needsTabs = window.FileTypes.fileInfo(filePath)?.tabs;
-    indentUnit = needsTabs || window.TextFormat.detectIndent(content) === 'tab' ? '\t' : '  ';
-    doc.savedContent = content;
-    doc.dirty = null; // force a state report
-    editor.value = content;
-    editor.setSelectionRange(0, 0);
-    history.reset(content, [0, 0]);
-    editor.scrollTop = 0;
-    preview.scrollTop = 0;
-    render();
+  // ---------- Tabs: several documents open in one window ----------
+  // One editor and one preview are shared; each tab keeps its document's state while another
+  // is shown (text, selection, scroll positions, undo history, JSON tree, recovery copy) and
+  // gets it back in activateTab(). The tab row shows once two or more are open. Where a file
+  // opens (its own tab, a new one, or a blank / browsing tab it replaces) is in tab-list.js.
+  const TabList = window.TabList;
+  const tabBar = document.getElementById('tab-bar');
+  const tabs = [];
+  const textOf = (tab) => (tab === doc ? editor.value : tab.text);
+
+  function makeTab(filePath, content, eol = '\n', { transient = false } = {}) {
+    const tabHistory = window.UndoHistory.createHistory();
+    tabHistory.reset(content, [0, 0]);
+    const needsTabs = fileInfo(filePath)?.tabs;
+    return {
+      id: newDocId(), // also names its recovery copy
+      filePath,
+      eol,
+      savedContent: content,
+      dirty: false,
+      transient,
+      text: content, // the text while another tab is shown (the editor holds the active one's)
+      selection: [0, 0],
+      editorScroll: 0,
+      previewScroll: 0,
+      history: tabHistory,
+      jsonView: newJsonView(),
+      indentUnit: needsTabs || window.TextFormat.detectIndent(content) === 'tab' ? '\t' : '  ',
+      recoveryTimer: 0,
+      recoveryStored: false,
+    };
+  }
+
+  /** Shows `tab` in the editor and preview, keeping the state of the one shown before. */
+  function activateTab(tab, { focusEditor = true } = {}) {
+    if (doc && doc !== tab && tabs.includes(doc)) {
+      doc.text = editor.value;
+      doc.selection = [editor.selectionStart, editor.selectionEnd];
+      doc.editorScroll = editor.scrollTop;
+      doc.previewScroll = previewScroller()?.scrollTop || 0;
+    }
+    if (doc !== tab) {
+      clearTimeout(htmlTimer); // a pending render of the previous tab's HTML
+      closeZoom();
+      hideDiagramActions();
+      doc = tab;
+      history = tab.history;
+      jsonView = tab.jsonView;
+      indentUnit = tab.indentUnit;
+      applyKind(tab.filePath);
+      htmlFresh = true;
+      editor.value = tab.text;
+      tab.text = null;
+      editor.setSelectionRange(...tab.selection);
+      editor.scrollTop = tab.editorScroll;
+      render(); // with Sync scroll on, this also scrolls the preview to match the editor
+      if (!syncEnabled && kind !== 'html') {
+        const scroller = previewScroller();
+        if (scroller) scroller.scrollTop = tab.previewScroll;
+      }
+      doc.dirty = null; // force a state report (title, Edited, tab row)
+    }
     updateDirty();
     markActiveFile();
+    tabBar.querySelector('.tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (focusEditor) editor.focus();
   }
+
+  /** Shows the file in its tab, a new tab, or one it may replace (TabList.placeOpen). */
+  function openDocument(filePath, content, eol, { focusEditor = true, transient = false } = {}) {
+    const place = TabList.placeOpen(tabs, tabs.indexOf(doc), filePath, { transient });
+    if (place.action === 'activate') {
+      const open = tabs[place.index];
+      if (!transient) open.transient = false;
+      activateTab(open, { focusEditor });
+      renderTabs();
+      return open;
+    }
+    const tab = makeTab(filePath, content, eol, { transient });
+    if (place.action === 'replace') {
+      const old = tabs[place.index]; // clean: nothing to save or recover
+      clearTimeout(old.recoveryTimer);
+      tabs[place.index] = tab;
+    } else {
+      tabs.splice(place.index, 0, tab);
+    }
+    activateTab(tab, { focusEditor });
+    return tab;
+  }
+
+  /** Asks Save / Don't Save / Cancel for a tab with changes. Resolves true if it may close. */
+  async function confirmTab(tab) {
+    if (!tab.dirty) return true;
+    if (tab !== doc) activateTab(tab);
+    const choice = await bridge.confirmUnsaved(baseName(tab.filePath));
+    if (choice === 'save') return save();
+    if (choice !== 'discard') return false;
+    await flushRecovery(tab); // "Don't Save": the text stays recoverable
+    return true;
+  }
+
+  /** Closes a tab (Cmd+W, its ×, middle-click). Closing the last one closes the window. */
+  async function closeTab(tab = doc) {
+    const shown = doc; // confirmTab() shows the tab it asks about; come back here afterwards
+    if (!(await confirmTab(tab))) return;
+    const i = tabs.indexOf(tab);
+    if (i === -1) return;
+    if (tabs.length === 1) {
+      bridge.respondToClose?.(true); // main closes the window (nothing left unsaved)
+      return;
+    }
+    clearTimeout(tab.recoveryTimer);
+    const next = TabList.indexAfterClose(tabs.length, i, tabs.indexOf(doc));
+    tabs.splice(i, 1);
+    if (shown !== tab && tabs.includes(shown)) activateTab(shown);
+    else if (tab === doc) activateTab(tabs[next]);
+    else { renderTabs(); reportState(); }
+  }
+
+  function showTab(delta) {
+    if (tabs.length > 1) activateTab(tabs[TabList.cycle(tabs.length, tabs.indexOf(doc), delta)]);
+  }
+
+  /**
+   * Closing the window or quitting: every tab with changes gets Save / Don't Save / Cancel
+   * (after "Review Changes…" when there are several, as macOS apps do).
+   */
+  async function confirmCloseAll() {
+    const dirty = tabs.filter((t) => t.dirty);
+    if (dirty.length > 1) {
+      const choice = await bridge.confirmUnsavedMany(dirty.length);
+      if (choice === 'cancel') return false;
+      if (choice === 'discard') {
+        await Promise.all(dirty.map(flushRecovery));
+        return true;
+      }
+    }
+    for (const tab of dirty) {
+      if (!(await confirmTab(tab))) return false;
+    }
+    return true;
+  }
+
+  function renderTabs() {
+    const shown = tabs.length > 1;
+    if (tabBar.hidden === shown) invalidateScrollMap(); // the panes got shorter / taller
+    tabBar.hidden = !shown;
+    if (!shown) { tabBar.replaceChildren(); return; }
+    // Two tabs with the same file name also show their folder.
+    const names = tabs.map((t) => baseName(t.filePath));
+    tabBar.replaceChildren(...tabs.map((t, i) => {
+      const el = make('div', 'tab');
+      el.dataset.id = t.id;
+      el.setAttribute('role', 'tab');
+      el.setAttribute('aria-selected', String(t === doc));
+      el.classList.toggle('is-active', t === doc);
+      el.classList.toggle('is-transient', t.transient);
+      el.classList.toggle('is-dirty', !!t.dirty);
+      el.title = (t.filePath || 'Untitled') + (t.dirty ? ' — Edited' : '');
+      const label = make('span', 'tab-label', names[i]);
+      if (t.filePath && names.filter((n) => n === names[i]).length > 1) {
+        label.append(make('span', 'tab-folder', ` — ${baseName(parentDir(t.filePath))}`));
+      }
+      const close = make('button', 'tab-close');
+      close.type = 'button';
+      close.tabIndex = -1;
+      close.title = 'Close Tab (⌘W)';
+      close.setAttribute('aria-label', `Close ${names[i]}`);
+      el.append(label, close);
+      return el;
+    }));
+  }
+
+  const tabOf = (el) => tabs.find((t) => t.id === el?.closest('.tab')?.dataset.id);
+  tabBar.addEventListener('mousedown', (e) => {
+    e.preventDefault(); // tabs never take the focus: it stays in (or goes back to) the editor
+    const tab = tabOf(e.target);
+    if (tab && e.button === 0 && !e.target.closest('.tab-close') && tab !== doc) activateTab(tab);
+  });
+  tabBar.addEventListener('click', (e) => {
+    const tab = tabOf(e.target);
+    if (tab && e.target.closest('.tab-close')) closeTab(tab);
+  });
+  tabBar.addEventListener('auxclick', (e) => {
+    const tab = tabOf(e.target);
+    if (tab && e.button === 1) closeTab(tab);
+  });
+  tabBar.addEventListener('dblclick', (e) => { // keep a browsing tab
+    const tab = tabOf(e.target);
+    if (tab?.transient && !e.target.closest('.tab-close')) { tab.transient = false; renderTabs(); }
+  });
+
+  // Ctrl+Tab / Ctrl+Shift+Tab and Shift+Cmd+] / [ (also in the Window menu, display only there).
+  window.addEventListener('keydown', (e) => {
+    let delta = 0;
+    if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab') delta = e.shiftKey ? -1 : 1;
+    else if (e.metaKey && e.shiftKey && !e.ctrlKey && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      delta = e.code === 'BracketRight' ? 1 : -1;
+    }
+    if (!delta) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showTab(delta);
+  }, true);
 
   function reportError(action, err) {
     console.error(err);
@@ -2482,6 +2668,7 @@
       const moved = result.filePath !== doc.filePath;
       doc.filePath = result.filePath;
       doc.savedContent = content;
+      doc.transient = false;
       doc.dirty = null;
       updateDirty();
       if (moved) {
@@ -2498,30 +2685,31 @@
     }
   }
 
-  // Resolves true if it's OK to discard the current document.
-  async function confirmDiscard() {
-    if (!doc.dirty) return true;
-    const choice = await bridge.confirmUnsaved(baseName(doc.filePath));
-    if (choice === 'save') return save();
-    return choice === 'discard';
-  }
-
   // `focusEditor: false` keeps the focus where it is (the folder sidebar, so arrow keys keep
-  // walking the files). If several opens overlap (holding an arrow key), only the last one loads.
+  // walking the files). `transient`: browsing the sidebar (see tab-list.js). If several browsing
+  // opens overlap (holding an arrow key), only the last one is shown.
   let openSeq = 0;
-  async function openFile(filePath, { focusEditor = true } = {}) {
+  async function openFile(filePath, { focusEditor = true, transient = false } = {}) {
     const seq = ++openSeq;
-    if (!(await confirmDiscard())) return;
+    const open = filePath && tabs.find((t) => t.filePath === filePath);
+    if (open) {
+      openDocument(filePath, null, null, { focusEditor, transient });
+      return;
+    }
     try {
       const result = filePath ? await bridge.openPath(filePath) : await bridge.openFile();
-      if (result && seq === openSeq) loadDocument(result.filePath, result.content, result.eol, { focusEditor });
+      if (!result || (transient && seq !== openSeq)) return;
+      openDocument(result.filePath, result.content, result.eol, { focusEditor, transient });
     } catch (err) {
       reportError('open the file', err);
     }
   }
 
-  async function newFile() {
-    if (await confirmDiscard()) loadDocument(null, '');
+  /** A new, empty Untitled tab (File ▸ New Tab, ⌘T). */
+  function newFile() {
+    const tab = makeTab(null, '');
+    tabs.splice(tabs.indexOf(doc) + 1, 0, tab);
+    activateTab(tab);
   }
 
   bridge.onCommand?.(async (command, arg) => {
@@ -2533,6 +2721,9 @@
       case 'open-folder-path': return openFolder(arg);
       case 'save': return save(false);
       case 'save-as': return save(true);
+      case 'close-tab': return closeTab();
+      case 'next-tab': return showTab(1);
+      case 'previous-tab': return showTab(-1);
       case 'copy-formatted': return copyFormatted();
       case 'undo': return undo();
       case 'redo': return redo();
@@ -2543,16 +2734,13 @@
       case 'find':
         if (arg === 'open' || arg === 'replace') return openFind(arg === 'replace');
         return findNext(arg === 'previous');
-      case 'request-close': {
-        const proceed = await confirmDiscard();
-        if (proceed) await flushRecovery(); // "Don't Save": the text stays recoverable
-        return bridge.respondToClose(proceed);
-      }
+      case 'request-close':
+        return bridge.respondToClose(await confirmCloseAll());
       default: return undefined;
     }
   });
 
-  // Drag a file from Finder onto the window to open it.
+  // Drag files from Finder onto the window to open them (each in its tab), or a folder.
   let dragDepth = 0;
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   window.addEventListener('dragenter', (e) => {
@@ -2573,10 +2761,12 @@
     e.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('drop-target');
-    const file = e.dataTransfer.files[0];
-    const filePath = file && bridge.getPathForFile?.(file);
-    if (!filePath) return;
-    bridge.isFolder(filePath).then((dir) => (dir ? openFolder(filePath) : openFile(filePath)));
+    const paths = [...e.dataTransfer.files].map((file) => bridge.getPathForFile?.(file)).filter(Boolean);
+    (async () => {
+      for (const filePath of paths) {
+        if (await bridge.isFolder(filePath)) await openFolder(filePath); else await openFile(filePath);
+      }
+    })();
   });
 
   // ---------- Folder sidebar ----------
@@ -2737,20 +2927,27 @@
     if (!btn) return;
     if (btn.classList.contains('tree-dir')) toggleDir(btn);
     else if (btn.getAttribute('aria-disabled') === 'true') return;
-    else if (btn.dataset.path !== doc.filePath) openFile(btn.dataset.path, { focusEditor: false });
+    else if (btn.dataset.path !== doc.filePath) openFile(btn.dataset.path, { focusEditor: false, transient: true });
+  });
+  // Double-click: open it for real (a click only browses: see tab-list.js).
+  fileTree.addEventListener('dblclick', (e) => {
+    const btn = e.target.closest('.tree-file');
+    if (canOpen(btn)) openFile(btn.dataset.path, { focusEditor: false });
   });
 
   const canOpen = (btn) => btn?.classList.contains('tree-file') && btn.getAttribute('aria-disabled') !== 'true';
 
   // Up/Down open the file they land on (like Finder's preview), after a short pause so holding
-  // the key doesn't read every file on the way. Not while the document has unsaved changes:
-  // that would ask Save / Don't Save on every step; Enter opens it then.
+  // the key doesn't read every file on the way. They browse: one tab is reused for that, and a
+  // tab with changes is never replaced (see tab-list.js). Enter opens the file for real.
   let arrowOpenTimer = null;
   function openOnArrow(btn) {
     clearTimeout(arrowOpenTimer);
-    if (!canOpen(btn) || doc.dirty) return;
+    if (!canOpen(btn)) return;
     arrowOpenTimer = setTimeout(() => {
-      if (document.activeElement === btn && btn.dataset.path !== doc.filePath) openFile(btn.dataset.path, { focusEditor: false });
+      if (document.activeElement === btn && btn.dataset.path !== doc.filePath) {
+        openFile(btn.dataset.path, { focusEditor: false, transient: true });
+      }
     }, 120);
   }
 
@@ -2767,8 +2964,7 @@
     if (e.key === 'Enter' && canOpen(btn)) {
       e.preventDefault(); // not the button's own click
       clearTimeout(arrowOpenTimer);
-      if (btn.dataset.path === doc.filePath) editor.focus();
-      else openFile(btn.dataset.path);
+      openFile(btn.dataset.path); // (already open: keeps its tab and moves into the editor)
       return;
     }
     if (e.key === 'ArrowDown') next = visible[i + 1];
@@ -2798,8 +2994,8 @@
 
   const parentDir = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
   const treeItemFor = (p) => [...fileTree.querySelectorAll('.tree-item')].find((b) => b.dataset.path === p);
-  /** Is `p` the open document's file, or a folder it's in? */
-  const holdsOpenDoc = (p) => !!doc.filePath && (doc.filePath === p || doc.filePath.startsWith(p + SEP));
+  /** Tabs whose file is `p`, or is in the folder `p`. */
+  const tabsUnder = (p) => tabs.filter((t) => t.filePath && (t.filePath === p || t.filePath.startsWith(p + SEP)));
 
   sidebar.addEventListener('contextmenu', (e) => {
     if (!folder || !bridge.showFolderMenu || e.target.closest('.tree-name-row')) return;
@@ -2942,14 +3138,14 @@
         expanded.add(to + p.slice(from.length));
       }
     }
-    if (!holdsOpenDoc(from)) return;
-    const before = kind;
-    doc.filePath = to + doc.filePath.slice(from.length);
-    if (fileInfo(doc.filePath)?.kind !== before) { // e.g. notes.md → notes.txt keeps, .md → .json changes
+    const moved = tabsUnder(from);
+    if (!moved.length) return;
+    for (const tab of moved) tab.filePath = to + tab.filePath.slice(from.length);
+    if (moved.includes(doc) && fileInfo(doc.filePath)?.kind !== kind) { // e.g. .md → .txt keeps, .md → .json changes
       applyKind(doc.filePath);
       render();
     }
-    doc.dirty = null; // report the new name (title bar, Save)
+    doc.dirty = null; // report the new names (title bar, tabs, Save)
     updateDirty();
   }
 
@@ -2971,13 +3167,18 @@
         }
         case 'trash':
           if (await bridge.trashEntry(target)) {
-            if (holdsOpenDoc(target)) {
-              // Its text stays in the editor, as an unsaved Untitled document.
-              doc.filePath = null;
-              doc.savedContent = null;
-              doc.dirty = null;
-              updateDirty();
+            // Open documents keep their text, as unsaved Untitled documents.
+            for (const tab of tabsUnder(target)) {
+              tab.filePath = null;
+              tab.savedContent = null;
+              tab.transient = false;
+              if (tab !== doc) {
+                tab.dirty = true;
+                noteRecovery(tab, true);
+              }
             }
+            doc.dirty = null;
+            updateDirty();
             await refreshFolder();
           }
           break;
@@ -3048,8 +3249,9 @@ flowchart TD
 | Cmd + O  | Open   |
 | Cmd + S  | Save   |
 `;
-  // The welcome text counts as "unchanged", so closing right away won't prompt.
-  loadDocument(null, welcome);
+  // The welcome text counts as "unchanged", so closing right away won't prompt, and the first
+  // file opened takes its tab. Windows from File ▸ New Window (?blank) start empty instead.
+  openDocument(null, new URLSearchParams(location.search).has('blank') ? '' : welcome, '\n');
   // Unsaved text left over from an earlier session (see "Recovering unsaved text").
   bridge.listRecovery?.().then(showRecoveryBar).catch(console.error);
 })();

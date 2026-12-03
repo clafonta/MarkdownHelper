@@ -73,6 +73,10 @@
       <nav id="file-tree" class="file-tree" aria-label="Markdown and text files"></nav>
     </aside>
 
+    <div class="doc-area">
+    <!-- Open documents, shown once there are two or more (renderer.js "Tabs"). -->
+    <div id="tab-bar" class="tab-bar" role="tablist" aria-label="Open documents" hidden></div>
+
     <div class="panes">
       <section id="pane-editor" class="pane pane-editor" aria-label="Markdown source">
         <div class="pane-header">
@@ -140,6 +144,7 @@
         <div id="preview-none" class="preview-none" hidden></div>
       </section>
     </div>
+    </div>
   </main>
 
   <!-- Shown over the Mermaid diagram under the pointer (renderer.js "Diagram hover buttons").
@@ -171,6 +176,7 @@
   <script src="tools.js"></script>
   <script src="html-to-markdown.js"></script>
   <script src="undo-history.js"></script>
+  <script src="tab-list.js"></script>
   <script src="text-diff.js"></script>
   <script src="find.js"></script>
   <script src="scroll-map.js"></script>

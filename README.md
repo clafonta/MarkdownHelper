@@ -32,14 +32,22 @@ Diagrams are drawn with [Mermaid](https://mermaid.js.org/).
 
 | Shortcut        | Action   |
 | --------------- | -------- |
-| Cmd + N         | New      |
+| Cmd + T         | New Tab  |
+| Cmd + N         | New Window |
 | Cmd + O         | Open     |
 | Cmd + Shift + O | Open Folder |
 | Cmd + S         | Save     |
 | Cmd + Shift + S | Save As  |
+| Cmd + W         | Close Tab |
+| Cmd + Shift + W | Close Window |
+| Ctrl + Tab, Cmd + Shift + ] | Next Tab (with Shift / `[`: previous) |
 
-You can also drag a file onto the window to open it. Unsaved changes are flagged in the header,
-and you're asked to save before closing, quitting, or replacing the document.
+You can also drag files onto the window to open them. **Each document opens in its own tab**
+(the tab row appears once two are open), so you can leave changes unsaved in one and open
+another. Unsaved changes are flagged in the header and with a dot on the tab; you're asked to
+save before closing a tab, the window, or quitting. Clicking or arrowing through files in the
+folder sidebar reuses one *browsing* tab (shown in italics) until you edit it, double-click it,
+or open the file with Enter.
 
 **Unsaved text is recoverable.** While a document has unsaved changes, Markdown Helper keeps a
 copy of its text (in `~/Library/Application Support/Markdown Helper/Recovery`). If you choose

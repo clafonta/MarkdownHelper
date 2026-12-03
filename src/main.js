@@ -19,10 +19,14 @@ const docState = new WeakMap();
 const loadedWindows = new WeakSet();
 let quitting = false;
 
-function createWindow() {
+// blank: start with an empty Untitled tab instead of the welcome text (File ▸ New Window).
+function createWindow({ blank = false } = {}) {
+  // A new window opens a little below and right of the current one, like other Mac apps.
+  const from = (BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0])?.getBounds();
   const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    width: from?.width ?? 1280,
+    height: from?.height ?? 820,
+    ...(from ? { x: from.x + 24, y: from.y + 24 } : {}),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     title: 'Markdown Helper',
@@ -42,7 +46,7 @@ function createWindow() {
   });
   win.webContents.on('did-finish-load', () => loadedWindows.add(win));
 
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'), blank ? { query: { blank: '1' } } : {});
 
   // Links clicked in the preview open in the default browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -268,6 +272,21 @@ ipcMain.handle('dialog:confirm-unsaved', async (event, fileName) => {
     detail: "Your changes will be lost if you don't save them.",
   });
   return ['save', 'discard', 'cancel'][response];
+});
+
+// Closing a window (or quitting) with several tabs that have changes; the renderer then asks
+// about each tab after 'review'. Returns 'review' | 'discard' | 'cancel'.
+ipcMain.handle('dialog:confirm-unsaved-many', async (event, count) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Review Changes…', 'Discard Changes', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    message: `You have ${count} documents with unsaved changes. Do you want to review these changes before closing?`,
+    detail: "If you don't review your documents, all your changes will be lost.",
+  });
+  return ['review', 'discard', 'cancel'][response];
 });
 
 // ---------- Recovering unsaved text ----------
@@ -670,7 +689,8 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
-        { label: 'New', accelerator: 'CmdOrCtrl+N', click: () => sendToFocused('menu:new') },
+        { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => sendToFocused('menu:new') },
+        { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => createWindow({ blank: true }) },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => sendToFocused('menu:open') },
         {
           label: 'Open Folder…',
@@ -682,7 +702,9 @@ function buildMenu() {
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendToFocused('menu:save') },
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendToFocused('menu:save-as') },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        // Tabs (renderer.js "Tabs"): closing the last tab closes the window.
+        { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => sendIfOpen('menu:close-tab') },
+        isMac ? { role: 'close', label: 'Close Window', accelerator: 'Shift+CmdOrCtrl+W' } : { role: 'quit' },
       ],
     },
     {
@@ -735,7 +757,20 @@ function buildMenu() {
         { role: 'toggleDevTools' },
       ],
     },
-    { role: 'windowMenu' },
+    {
+      role: 'windowMenu',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        // The renderer handles these keys itself (they also work while the menu bar is hidden);
+        // the accelerators here are display only.
+        { label: 'Show Next Tab', accelerator: 'Shift+CmdOrCtrl+]', registerAccelerator: false, click: () => sendIfOpen('menu:next-tab') },
+        { label: 'Show Previous Tab', accelerator: 'Shift+CmdOrCtrl+[', registerAccelerator: false, click: () => sendIfOpen('menu:previous-tab') },
+        { type: 'separator' },
+        ...(isMac ? [{ role: 'front' }] : [{ role: 'close' }]),
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
