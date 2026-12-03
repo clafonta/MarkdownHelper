@@ -18,7 +18,7 @@
   /**
    * A blunt clean-up for text copied out of a terminal, a PDF or an e-mail (the editor only
    * applies it to a selection):
-   * - removes every vertical pipe (`|`, `\\|`, box-drawing `│`), every line's indentation and
+   * - removes every vertical pipe (`|`, `\\|`, box-drawing `│` `┃`, the quote bar `▎`), every line's indentation and
    *   trailing padding, and collapses runs of spaces and tabs into one space;
    * - rejoins wrapped lines: a line indented further than the line that started its item or
    *   paragraph (a terminal's wrapped bullet), or a line starting with a lowercase letter after
@@ -31,14 +31,14 @@
    * protect Markdown structure (tables lose their pipes, nested lists their indentation).
    */
   function quickScrub(text) {
-    const PIPE = /\\?\||[\u2502\u2503]/g;
+    const PIPE = /\\?\||[\u2502\u2503\u258E]/g;
     const out = []; // { text, row }
     let blockIndent = null; // indent of the line that started the current item / paragraph
     text.replace(/\r\n?/g, '\n').split('\n').forEach((raw) => {
       // Leading pipes (`| quoted text`, `│ │ nested`) are a quote marker, not a table: a line is
       // a table row, which always stays on its own line, only if it has two or more pipes and
       // at least one is left after the leading ones.
-      const rest = raw.replace(/^[ \t]*(?:(?:\\?\||[\u2502\u2503])[ \t]*)+/, '');
+      const rest = raw.replace(/^[ \t]*(?:(?:\\?\||[\u2502\u2503\u258E])[ \t]*)+/, '');
       const row = (raw.match(PIPE) || []).length >= 2 && PIPE.test(rest);
       PIPE.lastIndex = 0;
       const indent = raw.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;

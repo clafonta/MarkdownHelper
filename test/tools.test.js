@@ -103,6 +103,9 @@ test('quickScrub removes leading quote pipes and rejoins the quoted text', () =>
   assert.equal(quickScrub('  │ │ nested quote\n  │ │ continues'), 'nested quote continues');
   assert.equal(quickScrub('| First paragraph.\n|\n| Second paragraph.'), 'First paragraph.\n\nSecond paragraph.');
   assert.equal(quickScrub('| a | b |\n| c | d |'), 'a b\nc d'); // still a table
+  assert.equal(quickScrub('▎ Quoted with a quarter block that\n▎ wraps here.\n▎\n▎ Next.'),
+    'Quoted with a quarter block that wraps here.\n\nNext.');
+  assert.equal(quickScrub('stray▎bar'), 'stray bar');
 });
 
 test('quickScrub keeps table rows on their own lines', () => {
