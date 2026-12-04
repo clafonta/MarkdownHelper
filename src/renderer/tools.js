@@ -331,9 +331,105 @@
     return [...lines.slice(0, headerLine), ...formatted];
   }
 
-  /** Repairs and aligns every Markdown table in `text` (fenced code blocks are left alone). */
+  // ---------- Terminal tables → Markdown ----------
+  // Tables drawn for a terminal: box drawing (┌─┬─┐ │ ├─┼─┤ └─┴─┘, also heavy ┏━┓, double ╔═╗,
+  // rounded ╭─╮ and mixed), ASCII (+----+----+ with | rows, MySQL style) and psql (`a | b` rows
+  // under a `---+---` line). A run of such lines holding at least one border / divider line and
+  // one row of cells becomes a Markdown table; formatTables then aligns it like any other.
+
+  const BOX_VERTICAL = /[│┃║┆┇┊┋╎╏]/;
+  // A border or divider: no spaces, at least two horizontal strokes, and box-drawing characters
+  // or `+` junctions (so a Markdown `---` rule or `| --- |` delimiter row is never one).
+  function isTableRule(line) {
+    const t = line.trim();
+    if (!/^[\u2500-\u257F+\-=:|]{3,}$/.test(t)) return false;
+    if ((t.match(/[─━═┄┅┈┉╌╍\-=]/g) || []).length < 2) return false;
+    return /[\u2500-\u257F]/.test(t) || t.includes('+');
+  }
+  const isTableCellLine = (line) => !isTableRule(line) && (BOX_VERTICAL.test(line) || hasPipe(line));
+
+  /** The cells of one terminal table row (outer borders dropped). */
+  function terminalCells(line) {
+    const box = BOX_VERTICAL.test(line);
+    const parts = line.trim().split(box ? /[│┃║┆┇┊┋╎╏]/ : /(?<!\\)\|/);
+    if (parts.length > 1 && !parts[0].trim()) parts.shift();
+    if (parts.length > 1 && !parts[parts.length - 1].trim()) parts.pop();
+    // A | inside a box-drawn cell is text: escape it for Markdown.
+    return parts.map((c) => (box ? c.trim().replace(/(?<!\\)\|/g, '\\|') : c.trim()));
+  }
+
+  /** Lines of one row (a cell wrapped onto several lines) → one row, each column's text joined. */
+  function mergeRowLines(rowLines) {
+    const rows = rowLines.map(terminalCells);
+    const columns = Math.max(...rows.map((r) => r.length));
+    return Array.from({ length: columns }, (_, c) => rows.map((r) => r[c] || '').filter(Boolean).join(' '));
+  }
+
+  /**
+   * One terminal table (its lines, borders included) as Markdown table lines. The rows before
+   * the first divider are the header. When dividers also separate the body rows, the lines
+   * between two dividers are one row (cells wrapped onto several lines); otherwise every line
+   * is a row. Without any divider the first line is the header.
+   */
+  function terminalTableToMarkdown(lines) {
+    const segments = [[]];
+    for (const line of lines) {
+      if (isTableRule(line)) segments.push([]);
+      else segments[segments.length - 1].push(line);
+    }
+    const groups = segments.filter((g) => g.length);
+    let rows;
+    if (groups.length === 1) rows = groups[0].map((l) => mergeRowLines([l]));
+    else if (groups.length === 2) rows = [mergeRowLines(groups[0]), ...groups[1].map((l) => mergeRowLines([l]))];
+    else rows = groups.map(mergeRowLines);
+    const columns = Math.max(...rows.map((r) => r.length));
+    const line = (cells) => `| ${Array.from({ length: columns }, (_, c) => cells[c] || '').join(' | ')} |`;
+    return [line(rows[0]), `| ${Array(columns).fill('---').join(' | ')} |`, ...rows.slice(1).map(line)];
+  }
+
+  /** Replaces every terminal table in `lines` (outside code fences) with a Markdown table. */
+  function convertTerminalTables(lines) {
+    const out = [];
+    let inFence = null;
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (inFence) {
+        if (closesFence(line, inFence)) inFence = null;
+        out.push(line);
+        i += 1;
+        continue;
+      }
+      const fence = line.match(FENCE);
+      if (fence) {
+        inFence = fence[1];
+        out.push(line);
+        i += 1;
+        continue;
+      }
+      let end = i;
+      while (end < lines.length && (isTableRule(lines[end]) || isTableCellLine(lines[end]))) end += 1;
+      const run = lines.slice(i, end);
+      if (run.some(isTableRule) && run.some(isTableCellLine)) {
+        // Blank lines around it: text right after a Markdown table would become one of its rows.
+        if (out.length && out[out.length - 1].trim()) out.push('');
+        out.push(...terminalTableToMarkdown(run));
+        if (end < lines.length && lines[end].trim()) out.push('');
+        i = end;
+      } else {
+        out.push(line);
+        i += 1;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Repairs and aligns every Markdown table in `text`, and turns tables drawn for a terminal
+   * into Markdown ones (fenced code blocks are left alone).
+   */
   function formatTables(text) {
-    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const lines = convertTerminalTables(text.replace(/\r\n?/g, '\n').split('\n'));
     const out = [];
     // A run is reported before the line that ends it is visited, so `pending` only ever
     // holds lines that precede the run.

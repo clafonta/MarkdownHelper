@@ -327,3 +327,56 @@ test('toTable escapes pipes, pads short rows, and leaves non-tabular text alone'
   assert.equal(toTable('a\tb\tc\nx|y\t1'), '| a    | b   | c   |\n| ---- | --- | --- |\n| x\\|y | 1   |     |');
   assert.equal(toTable('Just a sentence, with a comma.'), 'Just a sentence, with a comma.');
 });
+
+test('formatTables turns a box-drawn terminal table into Markdown', () => {
+  const input = [
+    'Before',
+    '┌────┬──────────────┬────────┐',
+    '│ ID │ Service      │ Status │',
+    '├────┼──────────────┼────────┤',
+    '│ 1  │ Auth API     │ Online │',
+    '│ 2  │ Billing      │ Active │',
+    '│ 3  │ Search Index │ Down   │',
+    '└────┴──────────────┴────────┘',
+    'After',
+  ].join('\n');
+  assert.equal(formatTables(input), [
+    'Before',
+    '',
+    '| ID  | Service      | Status |',
+    '| --- | ------------ | ------ |',
+    '| 1   | Auth API     | Online |',
+    '| 2   | Billing      | Active |',
+    '| 3   | Search Index | Down   |',
+    '',
+    'After',
+  ].join('\n'));
+});
+
+test('formatTables converts ASCII (MySQL) and psql tables', () => {
+  const mysql = '+----+-------+\n| id | name  |\n+----+-------+\n|  1 | alice |\n+----+-------+';
+  assert.equal(formatTables(mysql), '| id  | name  |\n| --- | ----- |\n| 1   | alice |');
+  const psql = ' id | name\n----+-------\n  1 | alice\n(1 row)';
+  assert.equal(formatTables(psql), '| id  | name  |\n| --- | ----- |\n| 1   | alice |\n\n(1 row)');
+});
+
+test('formatTables: double / rounded borders, wrapped cells, no header divider', () => {
+  const double = [
+    '╔══════╦═══════╗',
+    '║ Name ║ Notes ║',
+    '╠══════╬═══════╣',
+    '║ a    ║ wraps ║',
+    '║      ║ here  ║',
+    '╟──────╫───────╢',
+    '║ b    ║ x|y   ║',
+    '╚══════╩═══════╝',
+  ].join('\n');
+  // Dividers between body rows: the lines between two of them are one row.
+  assert.equal(formatTables(double), '| Name | Notes      |\n| ---- | ---------- |\n| a    | wraps here |\n| b    | x\\|y       |');
+  assert.equal(formatTables('╭───┬───╮\n│ a │ b │\n│ 1 │ 2 │\n╰───┴───╯'), '| a   | b   |\n| --- | --- |\n| 1   | 2   |');
+});
+
+test('formatTables leaves terminal tables in code fences, rules and underlines alone', () => {
+  const input = '```\n┌───┐\n│ a │\n└───┘\n```\n\n---\n\nText\n===\n\n+ list item';
+  assert.equal(formatTables(input), input);
+});

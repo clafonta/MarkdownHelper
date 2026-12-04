@@ -251,6 +251,10 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
   marker (`| quoted text`) are removed and the quoted lines rejoined. Unlike the other tools it doesn't protect Markdown
   structure, so tables lose their pipes and nested lists lose their indentation.
 - **Format Tables** – repairs tables whose rows were merged onto one line and aligns every column.
+  It also turns tables drawn for a terminal into Markdown tables: box drawing (`┌─┬─┐ │ ├─┼─┤`,
+  also double `╔═╗`, heavy and rounded borders), ASCII `+----+----+` tables (MySQL) and psql's
+  `---+---` tables. The first row becomes the header; a cell wrapped onto several lines is joined
+  back together when the table has a divider between every row.
 - **Convert to Table** – turns rows pasted from a spreadsheet, a CSV or a PDF (separated by tabs,
   commas, semicolons or runs of spaces) into an aligned Markdown table, first row as the header.
   With nothing selected it converts the block of lines around the cursor.

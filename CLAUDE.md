@@ -40,7 +40,9 @@ dark mode toggle (right).
   first paint depends on goes here, not in renderer.js (loaded last).
 - `src/renderer/` – loaded as classic `<script>` tags in this order:
   - `tools.js` – pure text transforms: `quickScrub` (selection only: `applyTool(..., { selectionOnly })`),
-    `joinLines`, `formatTables` (window.MarkdownTools)
+    `joinLines`, `formatTables` (window.MarkdownTools). `formatTables` first runs
+    `convertTerminalTables` (box-drawing / ASCII `+---+` / psql `---+---` tables → Markdown, blank
+    line around; `isTableRule` needs no spaces + box chars or `+`, so `---` rules never match)
   - `scroll-map.js` – pure sync-scroll math (window.ScrollMap)
   - `zoom-view.js` – pure zoom/pan math for the diagram zoom view (window.ZoomView)
   - `data-preview.js` – pure CSV/TSV parsing and JSON pretty-print/error location (window.DataPreview)
