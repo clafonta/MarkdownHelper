@@ -448,7 +448,7 @@ function formattingItems(item, state) {
       item('Copy Table as CSV', 'for Excel, Numbers, Sheets', 'table-copy-csv'),
       item('Save Table as CSV…', '', 'table-save-csv'),
     ]
-    : [item('Insert Table', '| a | b |', 'table-insert')];
+    : [item('Insert Table…', 'pick columns × rows', 'table-insert')]; // opens the size grid (renderer.js "Table size picker")
   const tableMenu = { label: 'Table', submenu: tableItems, enabled: tableItems[0].enabled };
   return [...text, SEPARATOR, ...(table ? [] : [...paragraph, SEPARATOR]), tableMenu];
 }

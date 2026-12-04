@@ -103,8 +103,12 @@ dark mode toggle (right).
   un-`code` (`toggleInlineCode`) are direct DOM changes that call `syncFromPreview` themselves. Format
   commands set `teachPending` → `flashEditorRanges(changedRanges(...))` highlights the added
   Markdown (`.editor-flash`, laid out like `.editor-mirror`). Table commands live in a Table submenu
-  (`formattingItems`: Insert Table outside a table, rows/columns/alignment in one via
-  `state.table`); `tableCommand()` / `insertPreviewTable()` edit the DOM directly and sync; Tab
+  (`formattingItems`: Insert Table… outside a table, rows/columns/alignment in one via
+  `state.table`). Insert Table… opens `#table-picker` ("Table size picker" in renderer.js, at
+  `menuAnchor` = where the last Edit / right-click menu opened; native menus can't hold a grid):
+  hover or arrows pick columns × rows (row 1 = header), click / Enter → `onPick(columns, bodyRows)`
+  → `T.insertTable` (editor) or `insertPreviewTable` (preview). Focus never leaves the pane (keys
+  caught on window); hover only counts after the pointer moves (it opens under the pointer); `tableCommand()` / `insertPreviewTable()` edit the DOM directly and sync; Tab
   moves between cells; Enter / ↓ in the last row and a click below the last block add an empty
   `<p><br></p>` (`paragraphAfter`), which only reaches the Markdown once something is typed in it. `previewFormatState()` feeds the menu's checkmarks. Never let a
   `closest()` from the selection escape `#preview`. The editor's own Cmd+B/I is `toggleEmphasis`.

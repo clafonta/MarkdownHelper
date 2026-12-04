@@ -1007,18 +1007,18 @@
    * Insert Table: a "Column 1 … 3" header and two empty rows, after the block the cursor is in
    * (or in place of an empty paragraph), with "Column 1" selected to type over.
    */
-  function insertPreviewTable() {
+  function insertPreviewTable(columns = 3, rows = 2) {
     let block = selectionElement();
     while (block && block.parentNode !== preview) block = block.parentNode;
     const table = make('table');
     const head = make('thead');
     const headRow = make('tr');
-    for (let c = 1; c <= 3; c += 1) headRow.append(make('th', '', `Column ${c}`));
+    for (let c = 1; c <= columns; c += 1) headRow.append(make('th', '', `Column ${c}`));
     head.append(headRow);
     const body = make('tbody');
-    for (let r = 0; r < 2; r += 1) {
+    for (let r = 0; r < rows; r += 1) {
       const tr = make('tr');
-      for (let c = 0; c < 3; c += 1) tr.append(emptyCell('td', ''));
+      for (let c = 0; c < columns; c += 1) tr.append(emptyCell('td', ''));
       body.append(tr);
     }
     table.append(head, body);
@@ -1234,7 +1234,16 @@
     applyingFormat = true;
     try {
       if (command === 'table-insert') {
-        insertPreviewTable();
+        // Pick the size first; the selection is put back before inserting.
+        const sel = getSelection();
+        const range = sel.rangeCount && preview.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+        openTablePicker((columns, rows) => {
+          preview.focus();
+          if (range) { sel.removeAllRanges(); sel.addRange(range); }
+          teachPending = true;
+          applyingFormat = true;
+          try { insertPreviewTable(columns, rows); } finally { applyingFormat = false; teachPending = false; }
+        });
         return;
       }
       if (command === 'table-copy-csv' || command === 'table-save-csv') {
@@ -1288,7 +1297,8 @@
         }
       }
     }
-    bridge.showPreviewMenu({ x: e.clientX, y: e.clientY, state: previewFormatState() });
+    menuAnchor = { x: e.clientX, y: e.clientY };
+    bridge.showPreviewMenu({ ...menuAnchor, state: previewFormatState() });
   });
 
   // Formatting Markdown can't express isn't applied in the first place.
@@ -1946,7 +1956,8 @@
     strike: inlineCommand('strike'),
     code: inlineCommand('code'),
     ...Object.fromEntries(['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'blockquote', 'pre'].map((t) => [t, blockCommand(t)])),
-    'table-insert': () => markdownTools && applyEdit(T.insertTable(editor.value, editor.selectionStart)),
+    'table-insert': () => markdownTools && openTablePicker((columns, rows) => runFormatCommand(null,
+      () => applyEdit(T.insertTable(editor.value, editor.selectionStart, columns, rows)))),
     'table-copy-csv': () => markdownTools && exportMarkdownTableCsv(T.markdownTableToCsv(editor.value, editor.selectionStart), false),
     'table-save-csv': () => markdownTools && exportMarkdownTableCsv(T.markdownTableToCsv(editor.value, editor.selectionStart), true),
     'copy-markdown': () => isDataTable() && copyAsMarkdown(),
@@ -1964,10 +1975,10 @@
     'sentence-case': () => applyTool(caseTool('sentence')),
   };
   /** Runs a menu / shortcut command; what it changed lights up briefly, as in the preview. */
-  function runFormatCommand(command) {
+  function runFormatCommand(command, run = FORMAT_COMMANDS[command]) {
     const before = editor.value;
     const at = editor.selectionStart;
-    FORMAT_COMMANDS[command]?.();
+    run?.();
     if (editor.value !== before) flashEditorRanges(window.TextDiff.changedRanges(before, editor.value), at);
   }
 
@@ -1981,14 +1992,128 @@
     editor.focus(); // also when opened from the keyboard (Tab + Space); keeps the selection as-is
     const r = formatBtn.getBoundingClientRect();
     formatBtn.setAttribute('aria-expanded', 'true');
-    bridge.showFormatMenu?.({ x: r.left, y: r.bottom + 4, ...editorFormatState() })
+    menuAnchor = { x: r.left, y: r.bottom + 4 };
+    bridge.showFormatMenu?.({ ...menuAnchor, ...editorFormatState() })
       .finally(() => formatBtn.setAttribute('aria-expanded', 'false'));
   });
   editor.addEventListener('contextmenu', (e) => {
     if (!bridge.showFormatMenu) return;
     e.preventDefault();
-    bridge.showFormatMenu({ x: e.clientX, y: e.clientY, context: true, ...editorFormatState() });
+    menuAnchor = { x: e.clientX, y: e.clientY };
+    bridge.showFormatMenu({ ...menuAnchor, context: true, ...editorFormatState() });
   });
+
+  // ---------- Table size picker (Edit ▸ Table ▸ Insert Table…) ----------
+  // A grid of cells: hover (or arrow keys) to pick columns × rows, click (or Enter) to insert;
+  // Escape, a click elsewhere or leaving the window closes it. The first grid row is the header
+  // row, so "3 × 4" is a header and three rows. The grid grows as the pointer nears its edge.
+  // It opens where the menu was (native menus can't hold a grid). The focus stays in the pane the
+  // table goes into, so the caret or selection there is kept: keys are caught on the window.
+  const tablePicker = document.getElementById('table-picker');
+  const pickerGrid = tablePicker.querySelector('.table-picker-grid');
+  const pickerSize = tablePicker.querySelector('.table-picker-size');
+  const PICKER_MIN = { columns: 8, rows: 8 };
+  const PICKER_MAX = { columns: 12, rows: 16 };
+  // armed: the pointer has moved since the picker opened. It opens where the menu was, i.e. under
+  // the pointer, and a pointer that's just resting there must not pick a size yet.
+  const picker = { onPick: null, columns: 0, rows: 0, armed: false, from: null };
+  let menuAnchor = null; // where the last Edit / right-click menu opened
+
+  function paintPicker() {
+    const shownColumns = Math.min(PICKER_MAX.columns, Math.max(PICKER_MIN.columns, picker.columns + 1));
+    const shownRows = Math.min(PICKER_MAX.rows, Math.max(PICKER_MIN.rows, picker.rows + 1));
+    if (pickerGrid.childElementCount !== shownColumns * shownRows) {
+      pickerGrid.style.setProperty('--cols', shownColumns);
+      const cells = [];
+      for (let r = 1; r <= shownRows; r += 1) {
+        for (let c = 1; c <= shownColumns; c += 1) {
+          const cell = make('div', `table-picker-cell${r === 1 ? ' is-header' : ''}`);
+          cell.dataset.c = c;
+          cell.dataset.r = r;
+          cells.push(cell);
+        }
+      }
+      pickerGrid.replaceChildren(...cells);
+    }
+    for (const cell of pickerGrid.children) {
+      cell.classList.toggle('is-on', Number(cell.dataset.c) <= picker.columns && Number(cell.dataset.r) <= picker.rows);
+    }
+    if (!picker.columns) {
+      pickerSize.textContent = 'Point to a size';
+      return;
+    }
+    const body = picker.rows - 1;
+    pickerSize.replaceChildren(
+      `${picker.columns} × ${picker.rows}`,
+      make('span', 'table-picker-note', body ? `  header + ${body} row${body === 1 ? '' : 's'}` : '  header only'),
+    );
+  }
+
+  function setPickerSize(columns, rows) {
+    picker.columns = Math.max(1, Math.min(PICKER_MAX.columns, columns));
+    picker.rows = Math.max(1, Math.min(PICKER_MAX.rows, rows));
+    paintPicker();
+  }
+
+  /** Opens the picker at the last menu's spot; onPick(columns, bodyRows) inserts the table. */
+  function openTablePicker(onPick) {
+    picker.onPick = onPick;
+    picker.columns = 0;
+    picker.rows = 0;
+    picker.armed = false;
+    picker.from = null;
+    paintPicker();
+    tablePicker.hidden = false;
+    const { x, y } = menuAnchor || { x: window.innerWidth / 2, y: window.innerHeight / 3 };
+    const box = tablePicker.getBoundingClientRect();
+    tablePicker.style.left = `${Math.max(8, Math.min(x, window.innerWidth - box.width - 8))}px`;
+    tablePicker.style.top = `${Math.max(8, Math.min(y, window.innerHeight - box.height - 8))}px`;
+  }
+
+  function closeTablePicker() {
+    tablePicker.hidden = true;
+    picker.onPick = null;
+  }
+
+  function pickTable() {
+    const { onPick, columns, rows } = picker;
+    closeTablePicker();
+    if (onPick && columns) onPick(columns, rows - 1);
+  }
+
+  tablePicker.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus in the pane
+  pickerGrid.addEventListener('mousemove', (e) => {
+    if (!picker.armed) {
+      const at = `${e.clientX},${e.clientY}`;
+      if (picker.from === null) picker.from = at; // first event: the pointer may be resting here
+      if (at === picker.from) return;
+      picker.armed = true;
+    }
+    const cell = e.target.closest('.table-picker-cell');
+    if (cell) setPickerSize(Number(cell.dataset.c), Number(cell.dataset.r));
+  });
+  pickerGrid.addEventListener('click', (e) => {
+    const cell = e.target.closest('.table-picker-cell');
+    if (!cell) return;
+    setPickerSize(Number(cell.dataset.c), Number(cell.dataset.r)); // (also a click without a move first)
+    pickTable();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (tablePicker.hidden) return;
+    const moves = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+    if (e.key === 'Escape') closeTablePicker();
+    else if (e.key === 'Enter') pickTable();
+    else if (moves[e.key]) {
+      const [dc, dr] = moves[e.key];
+      if (!picker.columns) setPickerSize(3, 3); // the arrow keys start from a 3 × 3 table
+      else setPickerSize(picker.columns + dc, picker.rows + dr);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  document.addEventListener('mousedown', (e) => { if (!tablePicker.hidden && !tablePicker.contains(e.target)) closeTablePicker(); }, true);
+  window.addEventListener('blur', closeTablePicker);
+  window.addEventListener('resize', closeTablePicker);
 
   // ---------- Editing a CSV / TSV table in the preview, and CSV ↔ Markdown ----------
   // Each cell is its own plain-text editable field (renderTable). Typing rewrites just that row of
@@ -2492,6 +2617,7 @@
     if (doc !== tab) {
       clearTimeout(htmlTimer); // a pending render of the previous tab's HTML
       closeZoom();
+      closeTablePicker();
       hideDiagramActions();
       doc = tab;
       history = tab.history;

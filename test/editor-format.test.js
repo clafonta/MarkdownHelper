@@ -122,3 +122,13 @@ test('insertTable: on a blank line, or after the current paragraph; Column 1 sel
   assert.equal(show(insertTable('', 0)), sel);
   assert.equal(show(insertTable('para', 2)), `para\n\n${sel}`);
 });
+
+test('insertTable: any number of columns and rows; 0 rows = just the header', () => {
+  const { insertTable } = require('../src/renderer/tools.js');
+  assert.equal(insertTable('', 0, 2, 1).text,
+    '| Column 1 | Column 2 |\n| -------- | -------- |\n|          |          |');
+  assert.equal(insertTable('', 0, 1, 0).text, '| Column 1 |\n| -------- |');
+  const wide = insertTable('', 0, 5, 3).text.split('\n');
+  assert.equal(wide.length, 5);
+  assert.equal(wide[0].split('|').length - 2, 5);
+});

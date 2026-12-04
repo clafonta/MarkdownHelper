@@ -975,4 +975,49 @@ body {
   box-shadow: 0 2px 8px rgba(27, 31, 36, 0.12);
 }
 .diagram-actions[hidden] { display: none; }
+
+/* ---------- Table size picker (Edit ▸ Table ▸ Insert Table…) ---------- */
+.table-picker {
+  position: fixed;
+  z-index: 30;
+  padding: 10px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: 0 6px 24px rgba(27, 31, 36, 0.18);
+  user-select: none;
+}
+.table-picker[hidden] { display: none; }
+.table-picker-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.table-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 8), 18px);
+  gap: 3px;
+}
+.table-picker-cell {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  cursor: pointer;
+}
+/* The first row is the table's header row. */
+.table-picker-cell.is-header { background: var(--code-bg); }
+.table-picker-cell.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--bg)); }
+.table-picker-cell.is-on.is-header { background: color-mix(in srgb, var(--accent) 38%, var(--bg)); }
+.table-picker-size {
+  margin-top: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.table-picker-size .table-picker-note { color: var(--text-muted); }
 .diagram-actions .tool-btn.is-done { color: var(--accent); border-color: var(--accent); }

@@ -154,6 +154,14 @@
     <button type="button" class="tool-btn" data-copy="svg" title="Copy the diagram as SVG (for design apps; code editors get the SVG markup)">Copy SVG</button>
   </div>
 
+  <!-- Edit ▸ Table ▸ Insert Table…: hover (or arrow keys) to pick columns × rows, click (or Enter)
+       to insert. The focus stays in the pane it inserts into (renderer.js "Table size picker"). -->
+  <div id="table-picker" class="table-picker" role="dialog" aria-label="Insert table" hidden>
+    <div class="table-picker-title">Insert Table</div>
+    <div class="table-picker-grid" role="grid" aria-label="Table size"></div>
+    <div class="table-picker-size" aria-live="polite"></div>
+  </div>
+
   <!-- A Mermaid diagram, full size: click one in the preview. Zoom with pinch / ⌘-scroll / the
        buttons, drag to pan, Escape closes (renderer.js "Diagram zoom", math in zoom-view.js). -->
   <div id="diagram-zoom" class="diagram-zoom" role="dialog" aria-label="Diagram" tabindex="-1" hidden>
