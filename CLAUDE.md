@@ -42,7 +42,9 @@ dark mode toggle (right).
   - `tools.js` – pure text transforms: `quickScrub` (selection only: `applyTool(..., { selectionOnly })`),
     `joinLines`, `formatTables` (window.MarkdownTools). `formatTables` first runs
     `convertTerminalTables` (box-drawing / ASCII `+---+` / psql `---+---` tables → Markdown, blank
-    line around; `isTableRule` needs no spaces + box chars or `+`, so `---` rules never match)
+    line around; `isTableRule` needs no spaces + box chars or `+`, so `---` rules never match).
+    `alignedToTable` (Edit ▸ Convert Aligned Columns to Table): space-aligned terminal output →
+    table by column position (`alignedColumns`: all-blank gaps, or an underline row's dash runs)
   - `scroll-map.js` – pure sync-scroll math (window.ScrollMap)
   - `zoom-view.js` – pure zoom/pan math for the diagram zoom view (window.ZoomView)
   - `data-preview.js` – pure CSV/TSV parsing and JSON pretty-print/error location (window.DataPreview)

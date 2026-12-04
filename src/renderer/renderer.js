@@ -1969,6 +1969,7 @@
     'quick-scrub': () => markdownTools && applyTool(quickScrub, { selectionOnly: true }),
     'format-tables': () => markdownTools && applyTool(formatTables, { wholeLines: true }),
     'convert-table': () => markdownTools && applyTool(toTable, { wholeLines: true, block: true }),
+    'convert-aligned-table': () => markdownTools && applyTool(T.alignedToTable, { wholeLines: true, block: true }),
     uppercase: () => applyTool(caseTool('upper')),
     lowercase: () => applyTool(caseTool('lower')),
     'title-case': () => applyTool(caseTool('title')),

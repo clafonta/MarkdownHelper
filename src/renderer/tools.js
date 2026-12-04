@@ -730,6 +730,66 @@
     return formatTables(table.join('\n'));
   }
 
+  // ---------- Space-aligned columns → table (terminal output: docker ps, kubectl get, df -h …) ----------
+
+  /**
+   * The column spans [start, end) of space-aligned rows (tabs already expanded). With an
+   * underline row (`----  -------`, as pip list prints) its dash runs give the columns; otherwise
+   * a column boundary is a gap that's blank on every line. Then a span without header text (a word
+   * in "2 hours ago" that happens to line up) or without any body text ("on" of "Mounted on")
+   * joins the column on its left. The last column runs to the end of each line.
+   */
+  function alignedColumns(header, body, underline) {
+    let spans = [];
+    if (underline) {
+      for (const m of underline.matchAll(/[-=]+/g)) spans.push([m.index, m.index + m[0].length]);
+    } else {
+      const width = Math.max(...[header, ...body].map((l) => l.length));
+      const filled = Array.from({ length: width }, (_, i) => [header, ...body].some((l) => (l[i] || ' ') !== ' '));
+      for (let i = 0; i < width; i += 1) {
+        if (!filled[i]) continue;
+        const start = i;
+        while (i < width && filled[i]) i += 1;
+        spans.push([start, i]);
+      }
+      const hasText = (line, [start, end]) => line.slice(start, end).trim() !== '';
+      const merged = [];
+      for (const span of spans) {
+        const last = merged[merged.length - 1];
+        if (last && (!hasText(header, span) || !body.some((l) => hasText(l, span)))) last[1] = span[1];
+        else merged.push([...span]);
+      }
+      spans = merged;
+    }
+    // Each column reaches up to the next one, so text a little off its column still lands in it.
+    return spans.map(([start], k) => [k === 0 ? 0 : start, k + 1 < spans.length ? spans[k + 1][0] : Infinity]);
+  }
+
+  /**
+   * Turns space-aligned rows (a terminal's `docker ps`, `kubectl get pods`, `df -h`, `ps`,
+   * `pip list` …) into a Markdown table, first row as the header, by column position: cells may
+   * be empty or contain spaces, and columns may be separated by a single space. Returns the text
+   * unchanged if it doesn't have at least two columns and two rows.
+   */
+  function alignedToTable(text) {
+    const expand = (line) => line.replace(/[^\t\n]*\t/g, (part) => {
+      const before = part.slice(0, -1);
+      return before + ' '.repeat(8 - (before.length % 8));
+    });
+    const lines = text.split('\n').map((l) => expand(l).replace(/\s+$/, '')).filter((l) => l.trim());
+    if (lines.length < 2) return text;
+    const isUnderline = (l) => /^[\s\-=]+$/.test(l) && /[-=]{2}/.test(l);
+    const underline = isUnderline(lines[1]) ? lines[1] : null;
+    const [header, ...rest] = lines;
+    const body = rest.filter((l) => l !== underline && !isUnderline(l));
+    if (!body.length) return text;
+    const spans = alignedColumns(header, body, underline);
+    if (spans.length < 2) return text;
+    const cells = (line) => spans.map(([start, end]) => line.slice(start, end).trim().replace(/\|/g, '\\|'));
+    const row = (line) => `| ${cells(line).join(' | ')} |`;
+    return formatTables([row(header), `| ${spans.map(() => '---').join(' | ')} |`, ...body.map(row)].join('\n'));
+  }
+
   // ---------- Bold / italic (Cmd+B / Cmd+I in the editor) ----------
 
   // Line-start Markdown that must stay outside the markers: "- **item**", not "**- item**".
@@ -1300,7 +1360,7 @@
   }
 
   const api = {
-    quickScrub, joinLines, formatTables, changeCase, cleanUpText, toTable, toggleEmphasis, toggleInline,
+    quickScrub, joinLines, formatTables, changeCase, cleanUpText, toTable, alignedToTable, toggleEmphasis, toggleInline,
     inlineStylesAt, blockTypeAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
     delimitedToMarkdown, markdownTableToCsv,
   };

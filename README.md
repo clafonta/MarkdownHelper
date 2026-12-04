@@ -255,6 +255,10 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
   also double `╔═╗`, heavy and rounded borders), ASCII `+----+----+` tables (MySQL) and psql's
   `---+---` tables. The first row becomes the header; a cell wrapped onto several lines is joined
   back together when the table has a divider between every row.
+- **Convert Aligned Columns to Table** – for terminal output lined up with spaces (`docker ps`,
+  `kubectl get pods`, `df -h`, `ps`, `pip list` …): finds the columns by position, so empty cells,
+  cells with spaces in them and right-aligned numbers come out right. First row = header. Like
+  Convert to Table, it works on the selection or the paragraph the cursor is in.
 - **Convert to Table** – turns rows pasted from a spreadsheet, a CSV or a PDF (separated by tabs,
   commas, semicolons or runs of spaces) into an aligned Markdown table, first row as the header.
   With nothing selected it converts the block of lines around the cursor.
@@ -271,7 +275,7 @@ changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
     JSON, CSV, …) every word is changed.
 
 All of them except Quick Scrub apply to the selection, or to the whole document when nothing is
-selected. Cmd+Z undoes them. Clean Up, Quick Scrub, Format Tables and Convert to Table are only available
+selected. Cmd+Z undoes them. Clean Up, Quick Scrub, Format Tables and the Convert … to Table tools are only available
 for Markdown and text files.
 
 In the preview header:

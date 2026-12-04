@@ -470,6 +470,8 @@ function formatMenuTemplate(send, state, { context = false } = {}) {
     { label: 'Quick Scrub', click: () => send('quick-scrub'), enabled: markdownTools && !!state.hasSelection },
     { label: 'Format Tables', click: () => send('format-tables'), ...markdownOnly },
     { label: 'Convert to Table', click: () => send('convert-table'), ...markdownOnly },
+    // Terminal output (docker ps, df -h …): columns found by position, not by separators.
+    { label: 'Convert Aligned Columns to Table', click: () => send('convert-aligned-table'), ...markdownOnly },
     SEPARATOR,
     menuHeading('Change Case'),
     { label: 'UPPERCASE', click: () => send('uppercase') },

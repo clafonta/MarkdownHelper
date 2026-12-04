@@ -380,3 +380,37 @@ test('formatTables leaves terminal tables in code fences, rules and underlines a
   const input = '```\n┌───┐\n│ a │\n└───┘\n```\n\n---\n\nText\n===\n\n+ list item';
   assert.equal(formatTables(input), input);
 });
+
+test('alignedToTable splits terminal output by column position', () => {
+  const { alignedToTable } = require('../src/renderer/tools.js');
+  // Empty cell (PORTS), spaces inside cells and in a header (CONTAINER ID, 2 hours ago).
+  const docker = [
+    'CONTAINER ID   IMAGE     CREATED       PORTS     NAMES',
+    'a1b2c3d4e5f6   nginx     2 hours ago   80/tcp    web',
+    '0f9e8d7c6b5a   redis:7   3 days ago              cache',
+  ].join('\n');
+  assert.equal(alignedToTable(docker), [
+    '| CONTAINER ID | IMAGE   | CREATED     | PORTS  | NAMES |',
+    '| ------------ | ------- | ----------- | ------ | ----- |',
+    '| a1b2c3d4e5f6 | nginx   | 2 hours ago | 80/tcp | web   |',
+    '| 0f9e8d7c6b5a | redis:7 | 3 days ago  |        | cache |',
+  ].join('\n'));
+  // Right-aligned numbers one space apart; "Mounted on" stays one header.
+  const df = 'Filesystem  Size  Used Avail Mounted on\n/dev/disk1  460G   15G  300G /\ndevfs       207K  207K    0B /dev';
+  assert.equal(alignedToTable(df), [
+    '| Filesystem | Size | Used | Avail | Mounted on |',
+    '| ---------- | ---- | ---- | ----- | ---------- |',
+    '| /dev/disk1 | 460G | 15G  | 300G  | /          |',
+    '| devfs      | 207K | 207K | 0B    | /dev       |',
+  ].join('\n'));
+});
+
+test('alignedToTable: an underline row gives the columns; the last column runs to the end', () => {
+  const { alignedToTable } = require('../src/renderer/tools.js');
+  assert.equal(alignedToTable('Package    Version\n---------- -------\npip        24.0'),
+    '| Package | Version |\n| ------- | ------- |\n| pip     | 24.0    |');
+  assert.equal(alignedToTable('  PID CMD\n  123 -zsh\n 4567 node server.js --port 3000'),
+    '| PID  | CMD                        |\n| ---- | -------------------------- |\n| 123  | -zsh                       |\n| 4567 | node server.js --port 3000 |');
+  assert.equal(alignedToTable('Just a sentence.'), 'Just a sentence.');
+  assert.equal(alignedToTable('one line only   here'), 'one line only   here');
+});
