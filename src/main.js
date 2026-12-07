@@ -73,20 +73,21 @@ function createWindow({ blank = false } = {}) {
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024; // the editor is a plain textarea; huge logs make it crawl
 
-// Returns { filePath, content, eol }: content always uses \n (as the textarea does); `eol` is the
-// file's own line ending, handed back on save so a Windows (CRLF) file stays CRLF.
+// Returns { filePath, content, eol, mtimeMs }: content always uses \n (as the textarea does);
+// `eol` is the file's own line ending, handed back on save so a Windows (CRLF) file stays CRLF;
+// `mtimeMs` lets the renderer notice when another program changes the file (file:stat).
 async function readDocument(filePath) {
   if (!isSupported(filePath)) {
     const ext = extensionOf(filePath);
     throw new Error(ext ? `Markdown Helper can't open .${ext} files.` : "Markdown Helper can't open this type of file.");
   }
-  const { size } = await fs.stat(filePath);
+  const { size, mtimeMs } = await fs.stat(filePath);
   if (size > MAX_FILE_BYTES) {
     throw new Error(`${path.basename(filePath)} is ${(size / 1048576).toFixed(0)} MB; Markdown Helper opens files up to 20 MB.`);
   }
   const raw = await fs.readFile(filePath, 'utf8');
   app.addRecentDocument(filePath);
-  return { filePath, content: normalizeLineEndings(raw), eol: detectLineEnding(raw) };
+  return { filePath, content: normalizeLineEndings(raw), eol: detectLineEnding(raw), mtimeMs };
 }
 
 ipcMain.handle('file:open', async (event) => {
@@ -119,7 +120,21 @@ ipcMain.handle('file:save', async (event, { filePath, content, saveAs, defaultDi
   }
   await fs.writeFile(target, withLineEnding(content, eol), 'utf8');
   app.addRecentDocument(target);
-  return { filePath: target };
+  const { mtimeMs } = await fs.stat(target);
+  return { filePath: target, mtimeMs };
+});
+
+// Watching the open file (renderer.js "Changed on disk"): its modification time, or null when
+// it's gone. Re-read with file:open-path only once this changes.
+ipcMain.handle('file:stat', async (_event, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return null;
+  try {
+    const stat = await fs.stat(filePath);
+    return stat.isFile() ? { mtimeMs: stat.mtimeMs } : null;
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  }
 });
 
 // ---------- Folders (sidebar) ----------

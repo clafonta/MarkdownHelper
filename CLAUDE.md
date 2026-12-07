@@ -153,6 +153,12 @@ dark mode toggle (right).
   (`dialog:confirm-reload`) if it's dirty, sets `savedContent` then `replaceRange`s the whole text
   (one undo step), keeps selection/scroll, re-renders, refreshes the sidebar. View ▸ Reload (the
   page) moved to ⌥⇧⌘R since it would drop every tab's unsaved text.
+- Changed on disk ("Changed on disk" in renderer.js): `checkDisk` polls the **active** tab every
+  2 s (visible window), on window focus and on tab switch: `file:stat` (mtime, null = gone), and
+  only when the mtime moved, a re-read. Same text as `savedContent` (a touch) → nothing; same as
+  the editor (our own Save racing the poll) → adopted as saved; else `#disk-bar` (Reload →
+  `reloadFromDisk({ confirm: false })` / Ignore · Keep My Changes). Per tab: `diskMtime` (from
+  `readDocument` / `file:save`'s `mtimeMs`), `diskChange` ('changed' | 'missing'), `missingSeen`.
 - Unsaved-text recovery: renderer keeps a copy per open tab (its `id`, written by
   `saveRecovery` 1 s after a change via `noteRecovery` in `updateDirty`; deleted when the doc is
   clean). `flushRecovery(tab)` writes it immediately when a tab or window closes after "Don't Save". Storage: `recovery:*` IPC in main → userData/Recovery/

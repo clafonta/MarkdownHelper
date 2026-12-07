@@ -104,6 +104,19 @@ body {
   font-size: 13px;
 }
 .recovery-bar[hidden] { display: none; }
+.disk-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  background: var(--notice-bg);
+  border-bottom: 1px solid var(--notice-border);
+  font-size: 13px;
+}
+.disk-bar[hidden] { display: none; }
+.disk-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-note { color: var(--text-muted); }
 .recovery-head { display: flex; align-items: center; gap: 4px; }
 .recovery-note { color: var(--text-muted); }
 .recovery-hide { margin-left: auto; }

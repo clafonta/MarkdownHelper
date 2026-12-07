@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   // eol: the file's line ending ('\n' or '\r\n') as returned by openFile/openPath.
   saveFile: (filePath, content, { saveAs = false, defaultDir = null, eol = '\n' } = {}) =>
     ipcRenderer.invoke('file:save', { filePath, content, saveAs, defaultDir, eol }),
+  // { mtimeMs } of a file, or null if it no longer exists (noticing changes made elsewhere).
+  statFile: (filePath) => ipcRenderer.invoke('file:stat', filePath),
   // Folders: each returns { name, path, children: [{ name, path, type: 'dir'|'file', children? }] }
   openFolder: () => ipcRenderer.invoke('folder:open'),
   listFolder: (folderPath) => ipcRenderer.invoke('folder:list', folderPath),

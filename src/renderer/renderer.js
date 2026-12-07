@@ -2456,6 +2456,7 @@
     docNameEl.title = doc.filePath || '';
     docDirtyEl.hidden = !dirty;
     renderTabs();
+    if (doc.diskChange) renderDiskBar(); // its wording depends on unsaved changes
     reportState();
   }
   editor.addEventListener('input', updateDirty);
@@ -2560,7 +2561,7 @@
       if (filePath) {
         try { disk = await bridge.openPath(filePath); } catch { disk = null; } // moved or deleted
       }
-      if (disk) openDocument(disk.filePath, disk.content, disk.eol);
+      if (disk) openDocument(disk.filePath, disk.content, disk.eol, { mtime: disk.mtimeMs });
       else openDocument(null, '', '\n');
       replaceRange(0, editor.value.length, content); // an undo step back to the saved text
       editor.setSelectionRange(0, 0);
@@ -2584,7 +2585,7 @@
   const tabs = [];
   const textOf = (tab) => (tab === doc ? editor.value : tab.text);
 
-  function makeTab(filePath, content, eol = '\n', { transient = false } = {}) {
+  function makeTab(filePath, content, eol = '\n', { transient = false, mtime = null } = {}) {
     const tabHistory = window.UndoHistory.createHistory();
     tabHistory.reset(content, [0, 0]);
     const needsTabs = fileInfo(filePath)?.tabs;
@@ -2604,6 +2605,9 @@
       indentUnit: needsTabs || window.TextFormat.detectIndent(content) === 'tab' ? '\t' : '  ',
       recoveryTimer: 0,
       recoveryStored: false,
+      diskMtime: mtime, // the file's modification time when last read or saved ("Changed on disk")
+      diskChange: null, // 'changed' | 'missing' while the notice bar is up for this tab
+      missingSeen: false, // the "deleted or moved" notice was dismissed
     };
   }
 
@@ -2639,12 +2643,14 @@
     }
     updateDirty();
     markActiveFile();
+    renderDiskBar();
+    checkDisk();
     tabBar.querySelector('.tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (focusEditor) editor.focus();
   }
 
   /** Shows the file in its tab, a new tab, or one it may replace (TabList.placeOpen). */
-  function openDocument(filePath, content, eol, { focusEditor = true, transient = false } = {}) {
+  function openDocument(filePath, content, eol, { focusEditor = true, transient = false, mtime = null } = {}) {
     const place = TabList.placeOpen(tabs, tabs.indexOf(doc), filePath, { transient });
     if (place.action === 'activate') {
       const open = tabs[place.index];
@@ -2653,7 +2659,7 @@
       renderTabs();
       return open;
     }
-    const tab = makeTab(filePath, content, eol, { transient });
+    const tab = makeTab(filePath, content, eol, { transient, mtime });
     if (place.action === 'replace') {
       const old = tabs[place.index]; // clean: nothing to save or recover
       clearTimeout(old.recoveryTimer);
@@ -2795,6 +2801,10 @@
       const moved = result.filePath !== doc.filePath;
       doc.filePath = result.filePath;
       doc.savedContent = content;
+      doc.diskMtime = result.mtimeMs ?? null;
+      doc.diskChange = null; // saving keeps this version
+      doc.missingSeen = false;
+      renderDiskBar();
       doc.transient = false;
       doc.dirty = null;
       updateDirty();
@@ -2826,7 +2836,7 @@
     try {
       const result = filePath ? await bridge.openPath(filePath) : await bridge.openFile();
       if (!result || (transient && seq !== openSeq)) return;
-      openDocument(result.filePath, result.content, result.eol, { focusEditor, transient });
+      openDocument(result.filePath, result.content, result.eol, { focusEditor, transient, mtime: result.mtimeMs });
     } catch (err) {
       reportError('open the file', err);
     }
@@ -2840,7 +2850,7 @@
    */
   const reloadButton = document.getElementById('btn-reload');
   let reloading = false;
-  async function reloadFromDisk() {
+  async function reloadFromDisk({ confirm = true } = {}) {
     if (reloading) return;
     reloading = true;
     reloadButton.classList.remove('is-spinning');
@@ -2853,7 +2863,7 @@
         render();
         return;
       }
-      if (tab.dirty && !(await bridge.confirmReload(baseName(tab.filePath)))) return;
+      if (confirm && tab.dirty && !(await bridge.confirmReload(baseName(tab.filePath)))) return;
       let disk;
       try {
         disk = await bridge.openPath(tab.filePath);
@@ -2866,6 +2876,10 @@
       const editorTop = editor.scrollTop;
       const previewTop = previewScroller()?.scrollTop || 0;
       tab.eol = disk.eol;
+      tab.diskMtime = disk.mtimeMs;
+      tab.diskChange = null;
+      tab.missingSeen = false;
+      renderDiskBar();
       tab.savedContent = disk.content; // before the edit: its input event then finds it clean
       replaceRange(0, editor.value.length, disk.content);
       const length = editor.value.length;
@@ -2885,6 +2899,101 @@
   reloadButton.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor's selection
   reloadButton.addEventListener('click', reloadFromDisk);
   reloadButton.addEventListener('animationend', () => reloadButton.classList.remove('is-spinning'));
+
+  // ---------- Changed on disk ----------
+  // The active tab's file is checked every couple of seconds (and on window focus / tab switch):
+  // a cheap stat, and a read only when its modification time moved. A real change shows the
+  // notice bar (Reload / keep this version); a touch that left the text alone, or a write of the
+  // very text in the editor (our own Save racing the check), doesn't.
+  const diskBar = document.getElementById('disk-bar');
+  const DISK_POLL_MS = 2000;
+  let diskChecking = false;
+
+  async function checkDisk() {
+    const tab = doc;
+    const filePath = tab?.filePath;
+    if (!filePath || diskChecking) return;
+    diskChecking = true;
+    try {
+      const stat = await bridge.statFile(filePath).catch(() => undefined);
+      if (stat === undefined || tab.filePath !== filePath || !tabs.includes(tab)) return;
+      if (!stat) {
+        if (!tab.missingSeen && tab.diskChange !== 'missing') setDiskChange(tab, 'missing');
+        return;
+      }
+      tab.missingSeen = false;
+      if (tab.diskChange === 'missing') setDiskChange(tab, null); // it's back (e.g. replaced by a rename)
+      if (tab.diskMtime == null) { tab.diskMtime = stat.mtimeMs; return; }
+      if (stat.mtimeMs === tab.diskMtime) return;
+      let disk;
+      try {
+        disk = await bridge.openPath(filePath);
+      } catch {
+        tab.diskMtime = stat.mtimeMs; // unreadable for now (too large, mid-write): wait for the next change
+        return;
+      }
+      if (tab.filePath !== filePath || !tabs.includes(tab)) return;
+      tab.diskMtime = disk.mtimeMs;
+      if (disk.content === tab.savedContent) {
+        setDiskChange(tab, null);
+      } else if (disk.content === textOf(tab)) {
+        // The file now holds exactly what's in the editor: nothing to reload, nothing unsaved.
+        tab.savedContent = disk.content;
+        tab.eol = disk.eol;
+        setDiskChange(tab, null);
+        if (tab === doc) { doc.dirty = null; updateDirty(); } else { tab.dirty = false; renderTabs(); reportState(); }
+      } else {
+        setDiskChange(tab, 'changed');
+      }
+    } finally {
+      diskChecking = false;
+    }
+  }
+
+  function setDiskChange(tab, change) {
+    if (tab.diskChange === change) return;
+    tab.diskChange = change;
+    if (tab === doc) renderDiskBar();
+  }
+
+  function renderDiskBar() {
+    const change = doc?.filePath ? doc.diskChange : null; // (a trashed file's tab is Untitled)
+    if (!change) {
+      diskBar.hidden = true;
+      diskBar.replaceChildren();
+      return;
+    }
+    const button = (label, onClick, title = '') => {
+      const b = make('button', 'tool-btn', label);
+      b.type = 'button';
+      if (title) b.title = title;
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor's selection
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const text = make('span', 'disk-text');
+    const name = make('strong', '', baseName(doc.filePath));
+    const tab = doc;
+    if (change === 'missing') {
+      text.append(name, ' was deleted or moved by another program.',
+        make('span', 'disk-note', ' Save writes it back.'));
+      diskBar.replaceChildren(text, button('Dismiss', () => {
+        tab.missingSeen = true;
+        setDiskChange(tab, null);
+      }));
+    } else {
+      text.append(name, ' was changed by another program.');
+      if (doc.dirty) text.append(make('span', 'disk-note', ' Reloading replaces your unsaved changes (Undo brings them back).'));
+      diskBar.replaceChildren(text,
+        button('Reload', () => reloadFromDisk({ confirm: false }), 'Show the version on disk (⌘R)'),
+        button(doc.dirty ? 'Keep My Changes' : 'Ignore', () => setDiskChange(tab, null),
+          'Keep what is in the editor; saving will overwrite the file'));
+    }
+    diskBar.hidden = false;
+  }
+
+  setInterval(() => { if (document.visibilityState === 'visible') checkDisk(); }, DISK_POLL_MS);
+  window.addEventListener('focus', () => checkDisk());
 
   /** A new, empty Untitled tab (File ▸ New Tab, ⌘T). */
   function newFile() {

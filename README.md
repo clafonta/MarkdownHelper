@@ -54,6 +54,10 @@ or open the file with Enter.
 another program changed it, and refreshes the folder sidebar. If the document has unsaved changes
 you're asked first; either way Cmd+Z brings back what was in the editor.
 
+You don't have to remember to: when another program changes or deletes the open file, a notice
+bar appears above the panes with **Reload** or **Ignore** (**Keep My Changes** if you have unsaved
+edits). Saving after keeping your changes overwrites the file.
+
 **Unsaved text is recoverable.** While a document has unsaved changes, Markdown Helper keeps a
 copy of its text (in `~/Library/Application Support/Markdown Helper/Recovery`). If you choose
 **Don't Save**, or the app or Mac crashes, the next launch shows a bar listing what was
