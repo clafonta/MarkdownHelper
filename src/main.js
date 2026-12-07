@@ -822,8 +822,8 @@ function buildMenu() {
         {
           label: 'Export as PDF',
           submenu: [
-            { label: 'Portrait…', click: () => sendIfOpen('menu:export-pdf-portrait') },
-            { label: 'Landscape…', click: () => sendIfOpen('menu:export-pdf-landscape') },
+            { label: 'Portrait…', accelerator: 'CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-portrait') },
+            { label: 'Landscape…', accelerator: 'Shift+CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-landscape') },
           ],
         },
         { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },

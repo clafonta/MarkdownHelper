@@ -39,6 +39,7 @@ Diagrams are drawn with [Mermaid](https://mermaid.js.org/); code blocks are colo
 | Cmd + Shift + O | Open Folder |
 | Cmd + S         | Save     |
 | Cmd + Shift + S | Save As  |
+| Cmd + P         | Export as PDF (portrait); Cmd + Shift + P: landscape |
 | Cmd + R         | Reload from Disk (also the ⟳ button in the header) |
 | Cmd + W         | Close Tab |
 | Cmd + Shift + W | Close Window |
@@ -51,7 +52,7 @@ save before closing a tab, the window, or quitting. Clicking or arrowing through
 folder sidebar reuses one *browsing* tab (shown in italics) until you edit it, double-click it,
 or open the file with Enter.
 
-**Export as PDF** (File ▸ Export as PDF ▸ Portrait… / Landscape…) saves what the preview shows
+**Export as PDF** (File ▸ Export as PDF ▸ Portrait… / Landscape…, Cmd+P / Shift+Cmd+P) saves what the preview shows
 as a PDF: always the light look, with the app's fonts, colored code and diagrams, page numbers,
 and a clickable outline of the headings. Paper is Letter in the US and Canada, A4 elsewhere.
 HTML files print as the page itself (scripts off); code and JSON files print as text.
