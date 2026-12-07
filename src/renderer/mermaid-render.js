@@ -74,106 +74,153 @@
     return svg.replace(/^<svg\b[^>]*>/, (tag) => `${tag}<style>${rules.join('')}</style>`);
   }
 
-  // Mid tones, so the labels (Graphite) read on every slice, in both themes.
-  const PIE = {
-    pie1: '#7b8fff', pie2: '#ffc14d', pie3: '#b8bec7', pie4: '#b9c4ff', pie5: '#ffdf99', pie6: '#9aa3ae',
-    pie7: '#dde3ff', pie8: '#f7d08a', pie9: '#d9dce1', pie10: '#a3b1ff', pie11: '#e8b04a', pie12: '#c9ced5',
-    pieOpacity: '1', pieSectionTextColor: '#1b1f24',
-  };
-  const THEMES = {
+  // The diagram look: quiet surfaces, soft borders and shadows, rounded corners; brand color as
+  // accents (decisions Amber, circles Signal, Gantt bars Signal / Amber). One palette per theme
+  // feeds both mermaid's themeVariables and the extra CSS below (diagramCss).
+  const PALETTES = {
     light: {
-      darkMode: false,
-      fontSize: '15px',
-      background: '#ffffff',
-      textColor: '#1b1f24', // Graphite
-      primaryColor: '#e8ecff', // Signal tint
-      primaryBorderColor: '#3d5afe', // Signal
-      gradientStart: '#3d5afe', gradientStop: '#3d5afe', // mermaid 12's "neo" look: one-color borders
-      dropShadow: 'drop-shadow(0 1px 2px rgba(27, 31, 36, 0.12))',
-      primaryTextColor: '#1b1f24',
-      secondaryColor: '#fbf0d6', // Amber tint
-      secondaryBorderColor: '#f59f00', // Amber
-      secondaryTextColor: '#1b1f24',
-      tertiaryColor: '#f6f5f1', // Paper
-      tertiaryBorderColor: '#d9dce1', // Line
-      tertiaryTextColor: '#1b1f24',
-      lineColor: '#5b6470', // Slate
-      edgeLabelBackground: '#ffffff',
-      clusterBkg: '#f6f5f1',
-      clusterBorder: '#d9dce1',
-      noteBkgColor: '#fff4d6',
-      noteBorderColor: '#f0d68c',
-      noteTextColor: '#1b1f24',
-      actorBkg: '#e8ecff',
-      actorBorder: '#3d5afe',
-      actorTextColor: '#1b1f24',
-      actorLineColor: '#b8bec7',
-      signalColor: '#1b1f24',
-      signalTextColor: '#1b1f24',
-      labelBoxBkgColor: '#f6f5f1',
-      labelBoxBorderColor: '#d9dce1',
-      labelTextColor: '#1b1f24',
-      loopTextColor: '#1b1f24',
-      activationBkgColor: '#fbf0d6',
-      activationBorderColor: '#f59f00',
-      ...PIE,
-      pieOuterStrokeColor: '#d9dce1', pieStrokeColor: '#ffffff', pieTitleTextColor: '#1b1f24', pieLegendTextColor: '#1b1f24',
-      // Gantt
-      taskBkgColor: '#e8ecff', taskBorderColor: '#3d5afe', taskTextColor: '#1b1f24', taskTextDarkColor: '#1b1f24',
-      taskTextLightColor: '#1b1f24', taskTextOutsideColor: '#1b1f24', taskTextClickableColor: '#3d5afe',
-      activeTaskBkgColor: '#c4ceff', activeTaskBorderColor: '#3d5afe',
-      doneTaskBkgColor: '#eef0f3', doneTaskBorderColor: '#b8bec7',
-      critBkgColor: '#fbf0d6', critBorderColor: '#f59f00',
-      sectionBkgColor: '#f6f5f1', sectionBkgColor2: '#ffffff', altSectionBkgColor: '#ffffff',
-      gridColor: '#e4e6ea', todayLineColor: '#f59f00',
+      dark: false,
+      bg: '#ffffff',
+      text: '#1b1f24', // Graphite
+      muted: '#5b6470', // Slate
+      surface: '#ffffff',
+      border: '#d3d8df',
+      edge: '#8a93a0',
+      shadow: 'rgba(16, 24, 40, 0.07)',
+      cluster: '#f8f7f4', clusterBorder: '#e6e3dc', // Paper
+      decision: '#fff7e6', decisionBorder: '#f1c062', // Amber tint
+      circle: '#eef1ff', circleBorder: '#a3b0ff', // Signal tint
+      note: '#fff6dc', noteBorder: '#f0d48a',
+      accent: '#3d5afe', // Signal
+      task: '#e6ebff', taskBorder: '#a3b0ff',
+      active: '#cdd5ff', activeBorder: '#3d5afe',
+      done: '#f0f1f3', doneBorder: '#d3d8df',
+      crit: '#ffedc9', critBorder: '#f59f00',
+      grid: '#eceef1', band: '#fafaf8',
     },
     dark: {
-      darkMode: true,
-      fontSize: '15px',
-      background: '#1b1f24', // Graphite
-      textColor: '#f6f5f1', // Paper
-      primaryColor: '#222944', // Signal, dark tint
-      primaryBorderColor: '#6b82ff', // Signal Light
-      gradientStart: '#6b82ff', gradientStop: '#6b82ff',
-      dropShadow: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5))',
-      primaryTextColor: '#f6f5f1',
-      secondaryColor: '#2e2a20', // Amber, dark tint
-      secondaryBorderColor: '#f59f00',
-      secondaryTextColor: '#f6f5f1',
-      tertiaryColor: '#22272e',
-      tertiaryBorderColor: '#3a414b',
-      tertiaryTextColor: '#f6f5f1',
-      lineColor: '#b8bec7', // Mist
-      edgeLabelBackground: '#1b1f24',
-      clusterBkg: '#22272e',
-      clusterBorder: '#3a414b',
-      noteBkgColor: '#3a3220',
-      noteBorderColor: '#5c4c22',
-      noteTextColor: '#f6f5f1',
-      actorBkg: '#222944',
-      actorBorder: '#6b82ff',
-      actorTextColor: '#f6f5f1',
-      actorLineColor: '#4a525d',
-      signalColor: '#f6f5f1',
-      signalTextColor: '#f6f5f1',
-      labelBoxBkgColor: '#22272e',
-      labelBoxBorderColor: '#3a414b',
-      labelTextColor: '#f6f5f1',
-      loopTextColor: '#f6f5f1',
-      activationBkgColor: '#2e2a20',
-      activationBorderColor: '#f59f00',
-      ...PIE,
-      pieOuterStrokeColor: '#3a414b', pieStrokeColor: '#1b1f24', pieTitleTextColor: '#f6f5f1', pieLegendTextColor: '#f6f5f1',
-      // Gantt
-      taskBkgColor: '#222944', taskBorderColor: '#6b82ff', taskTextColor: '#f6f5f1', taskTextDarkColor: '#f6f5f1',
-      taskTextLightColor: '#f6f5f1', taskTextOutsideColor: '#f6f5f1', taskTextClickableColor: '#6b82ff',
-      activeTaskBkgColor: '#323c63', activeTaskBorderColor: '#6b82ff',
-      doneTaskBkgColor: '#2a3038', doneTaskBorderColor: '#4a525d',
-      critBkgColor: '#3a3220', critBorderColor: '#f59f00',
-      sectionBkgColor: '#22272e', sectionBkgColor2: '#1b1f24', altSectionBkgColor: '#1b1f24',
-      gridColor: '#3a414b', todayLineColor: '#f59f00',
+      dark: true,
+      bg: '#1b1f24', // Graphite
+      text: '#f6f5f1', // Paper
+      muted: '#b8bec7', // Mist
+      surface: '#242930',
+      border: '#3e4550',
+      edge: '#8b95a3',
+      shadow: 'rgba(0, 0, 0, 0.35)',
+      cluster: '#1f2329', clusterBorder: '#333a44',
+      decision: '#332b1b', decisionBorder: '#8f6f2c',
+      circle: '#252c4a', circleBorder: '#5a6cdb',
+      note: '#3a3220', noteBorder: '#5c4c22',
+      accent: '#6b82ff', // Signal Light
+      task: '#27305c', taskBorder: '#5a6cdb',
+      active: '#34418f', activeBorder: '#8195ff',
+      done: '#2a3038', doneBorder: '#3e4550',
+      crit: '#3e3220', critBorder: '#f59f00',
+      grid: '#2c323a', band: '#20252b',
     },
   };
+
+  // Mid tones, so the labels (Graphite) read on every slice, in both themes.
+  const PIE = {
+    pie1: '#7088ff', pie2: '#f8b84a', pie3: '#a9b1bc', pie4: '#b3bfff', pie5: '#fdd88f', pie6: '#8e98a5',
+    pie7: '#d9dfff', pie8: '#f3c877', pie9: '#d3d8df', pie10: '#95a6ff', pie11: '#e5a93f', pie12: '#c3c9d1',
+    pieOpacity: '1', pieSectionTextColor: '#1b1f24',
+  };
+
+  /** mermaid themeVariables (theme 'base') for a palette. */
+  function themeVariables(c) {
+    return {
+      darkMode: c.dark,
+      fontSize: '15px',
+      background: c.bg,
+      textColor: c.text,
+      primaryColor: c.surface,
+      primaryBorderColor: c.border,
+      primaryTextColor: c.text,
+      gradientStart: c.border, gradientStop: c.border, // mermaid 12's "neo" look: one-color borders
+      dropShadow: `drop-shadow(0 1px 2px ${c.shadow})`,
+      secondaryColor: c.decision,
+      secondaryBorderColor: c.decisionBorder,
+      secondaryTextColor: c.text,
+      tertiaryColor: c.cluster,
+      tertiaryBorderColor: c.clusterBorder,
+      tertiaryTextColor: c.text,
+      lineColor: c.edge,
+      edgeLabelBackground: c.bg,
+      clusterBkg: c.cluster,
+      clusterBorder: c.clusterBorder,
+      titleColor: c.muted,
+      noteBkgColor: c.note,
+      noteBorderColor: c.noteBorder,
+      noteTextColor: c.text,
+      actorBkg: c.surface,
+      actorBorder: c.border,
+      actorTextColor: c.text,
+      actorLineColor: c.border,
+      signalColor: c.muted,
+      signalTextColor: c.text,
+      labelBoxBkgColor: c.cluster,
+      labelBoxBorderColor: c.clusterBorder,
+      labelTextColor: c.muted,
+      loopTextColor: c.muted,
+      activationBkgColor: c.circle,
+      activationBorderColor: c.circleBorder,
+      ...PIE,
+      pieOuterStrokeColor: c.bg, pieStrokeColor: c.bg, pieStrokeWidth: '2px', pieOuterStrokeWidth: '0px',
+      pieTitleTextColor: c.text, pieLegendTextColor: c.text,
+      // Gantt
+      taskBkgColor: c.task, taskBorderColor: c.taskBorder, taskTextColor: c.text, taskTextDarkColor: c.text,
+      taskTextLightColor: c.text, taskTextOutsideColor: c.text, taskTextClickableColor: c.accent,
+      activeTaskBkgColor: c.active, activeTaskBorderColor: c.activeBorder,
+      doneTaskBkgColor: c.done, doneTaskBorderColor: c.doneBorder,
+      critBkgColor: c.crit, critBorderColor: c.critBorder,
+      sectionBkgColor: c.band, sectionBkgColor2: c.bg, altSectionBkgColor: c.bg,
+      gridColor: c.grid, todayLineColor: c.critBorder,
+      // State diagrams
+      stateBkg: c.surface, stateBorder: c.border, transitionColor: c.edge, transitionLabelColor: c.muted,
+      specialStateColor: c.text, innerEndBackground: c.text,
+    };
+  }
+
+  /**
+   * What themeVariables can't say (mermaid scopes it to the diagram): rounded corners, softer
+   * strokes and shadows, muted secondary text. Geometry (rx) only: never font sizes or weights,
+   * since mermaid has already sized every box to its label. A diagram's own `style` / classDef
+   * (inline styles) still wins.
+   */
+  function diagramCss(c) {
+    const shadow = `filter: drop-shadow(0 1px 2px ${c.shadow}) drop-shadow(0 2px 6px ${c.shadow});`;
+    return `
+      .node rect, .node polygon, .node circle, .node ellipse, .node path { stroke-width: 1.25px; ${shadow} }
+      .node rect { rx: 10px; ry: 10px; }
+      .node polygon { fill: ${c.decision}; stroke: ${c.decisionBorder}; }
+      .node circle, .node ellipse { fill: ${c.circle}; stroke: ${c.circleBorder}; }
+      .node .state-start, .node circle.state-start { fill: ${c.text}; stroke: ${c.text}; filter: none; }
+      g[class="outer-path"] > g > path { fill: ${c.text}; stroke: ${c.text}; } /* a state diagram's end dot */
+      .cluster rect { rx: 14px; ry: 14px; stroke-width: 1px; }
+      .cluster-label text, .cluster-label tspan { fill: ${c.muted}; }
+      .flowchart-link, .transition, .relation, .edgePaths path { stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+      .edgeLabel .label rect.background, .edgeLabel rect, .labelBkg { rx: 5px; ry: 5px; opacity: 1; fill: ${c.bg}; }
+      .edgeLabel text, .edgeLabel tspan { fill: ${c.muted}; }
+      .divider path, .divider line { stroke: ${c.border}; }
+      rect.actor { rx: 10px; ry: 10px; stroke-width: 1.25px; ${shadow} }
+      .actor-line { stroke-dasharray: 3 5; stroke-linecap: round; }
+      .messageLine0, .messageLine1 { stroke-width: 1.5px; stroke-linecap: round; }
+      rect.note { rx: 8px; ry: 8px; }
+      .labelBox { rx: 4px; ry: 4px; }
+      .loopLine { stroke: ${c.border}; stroke-dasharray: 4 4; }
+      [class^="activation"] { rx: 3px; ry: 3px; }
+      rect.task { rx: 6px; ry: 6px; stroke-width: 1px; }
+      .grid .tick line { stroke: ${c.grid}; opacity: 1; }
+      .grid .tick text { fill: ${c.muted}; }
+      .grid path { stroke: none; }
+      .sectionTitle { fill: ${c.muted}; }
+      .pieCircle { stroke: ${c.bg}; stroke-width: 2px; }
+      .pieOuterCircle { stroke: none; }
+    `;
+  }
+
+  const THEMES = { light: themeVariables(PALETTES.light), dark: themeVariables(PALETTES.dark) };
 
   /** Reads the diagram's natural size from its viewBox. */
   function sizeOf(svg) {
@@ -195,10 +242,12 @@
         theme: 'base',
         themeVariables: { ...THEMES[theme === 'dark' ? 'dark' : 'light'], fontFamily },
         fontFamily,
-        themeCSS: brand ? TITLE_CSS : '',
+        themeCSS: diagramCss(PALETTES[theme === 'dark' ? 'dark' : 'light']) + (brand ? TITLE_CSS : ''),
         htmlLabels: false,
-        flowchart: { htmlLabels: false },
-        gantt: { fontSize: 13, sectionFontSize: 13, barHeight: 26, barGap: 6, leftPadding: 80 },
+        flowchart: { htmlLabels: false, curve: 'basis', padding: 14, nodeSpacing: 46, rankSpacing: 52 },
+        // No second row of participants at the bottom; a little more air between messages.
+        sequence: { mirrorActors: false, actorMargin: 60, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
+        gantt: { fontSize: 13, sectionFontSize: 13, barHeight: 24, barGap: 8, leftPadding: 80, axisFormat: '%b %d' },
       });
       configuredTheme = theme;
     }

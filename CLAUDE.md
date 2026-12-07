@@ -223,9 +223,13 @@ dark mode toggle (right).
 - Mermaid: ```mermaid blocks (and `.mmd`/`.mermaid` files) become `.mermaid-diagram` blocks with
   `data-line`, filled asynchronously with an `<img>` of the SVG. Rendered as images, not inline
   SVG, so they need no DOMPurify pass: an image can't run scripts or leak styles.
-  Brand colors via mermaid's `base` theme + `THEMES` in mermaid-render.js (mermaid 12's "neo" look:
-  `gradientStart`/`gradientStop` set to one color, else borders fade Signal → Amber); a diagram's own
-  front-matter config still wins. Brand fonts are embedded per SVG (`embedFonts`: base64
+  Look: mermaid's `base` theme fed from `PALETTES` (light / dark) in mermaid-render.js via
+  `themeVariables()` (white surfaces, soft borders; decisions Amber, circles Signal) plus
+  `diagramCss()` passed as `themeCSS` (rounded corners via CSS `rx`, shadows, softer lines, opaque
+  edge-label backgrounds). That CSS must not change font sizes or weights: mermaid has already
+  sized boxes to their labels. Also `flowchart` spacing, `sequence.mirrorActors: false`, Gantt
+  `axisFormat`. mermaid 12's "neo" look needs `gradientStart`/`gradientStop` set to one color, else
+  borders fade. A diagram's own front-matter config / `style` / classDef still wins. Brand fonts are embedded per SVG (`embedFonts`: base64
   @font-face from `fonts:diagram` IPC; Inter always, Space Grotesk only if there's a title, Latin
   Extended only if the source uses it). Mermaid measures labels in the page, so the page must have
   the same faces loaded first (`document.fonts.load` per render); without the fonts it falls back to
