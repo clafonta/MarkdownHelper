@@ -51,6 +51,11 @@ save before closing a tab, the window, or quitting. Clicking or arrowing through
 folder sidebar reuses one *browsing* tab (shown in italics) until you edit it, double-click it,
 or open the file with Enter.
 
+**Export as PDF** (File ▸ Export as PDF ▸ Portrait… / Landscape…) saves what the preview shows
+as a PDF: always the light look, with the app's fonts, colored code and diagrams, page numbers,
+and a clickable outline of the headings. Paper is Letter in the US and Canada, A4 elsewhere.
+HTML files print as the page itself (scripts off); code and JSON files print as text.
+
 **Reload from Disk** (the ⟳ button in the header, or Cmd+R) reads the open file again, for when
 another program changed it, and refreshes the folder sidebar. If the document has unsaved changes
 you're asked first; either way Cmd+Z brings back what was in the editor.

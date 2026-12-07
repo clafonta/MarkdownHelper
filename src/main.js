@@ -124,6 +124,62 @@ ipcMain.handle('file:save', async (event, { filePath, content, saveAs, defaultDi
   return { filePath: target, mtimeMs };
 });
 
+// ---------- Export as PDF ----------
+// The renderer sends a complete, self-contained HTML document (the preview in the light theme,
+// see renderer.js "Export as PDF"); it's printed by Chromium in a hidden window, so the PDF has
+// the same fonts, code colors and diagrams as the preview. Letter in the US / Canada, else A4.
+const PDF_MARGINS = { marginType: 'custom', top: 0.6, bottom: 0.65, left: 0.6, right: 0.6 }; // inches
+const PDF_FOOTER = `<div style="width:100%; padding:0 0.6in; font-family:-apple-system,Helvetica,sans-serif; font-size:8px; color:#8a93a0; display:flex; justify-content:space-between;">
+  <span class="title"></span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+
+function pdfPageSize() {
+  return ['US', 'CA', 'MX', 'PH'].includes(app.getLocaleCountryCode()) ? 'Letter' : 'A4';
+}
+
+ipcMain.handle('file:export-pdf', async (event, { html, title, landscape, defaultDir }) => {
+  if (typeof html !== 'string' || !html) return null;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const name = `${String(title || 'Untitled').replace(/[/\\:]/g, '-')}.pdf`;
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: typeof defaultDir === 'string' && defaultDir ? path.join(defaultDir, name) : name,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) return null;
+  // Written next to nothing of the user's: a temp file, so its stylesheets / fonts (file: URLs)
+  // and the document's relative images (<base>) load as they do in the preview.
+  const temp = path.join(app.getPath('temp'), `markdown-helper-print-${process.pid}-${Date.now()}.html`);
+  await fs.writeFile(temp, html, 'utf8');
+  const printer = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  printer.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  printer.webContents.on('will-navigate', (e) => e.preventDefault());
+  try {
+    await printer.loadFile(temp);
+    // Fonts and images (diagrams are data: images) must be ready before printing.
+    await printer.webContents.executeJavaScript(`Promise.race([
+      Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]),
+      new Promise((r) => setTimeout(r, 5000)),
+    ]).then(() => true)`);
+    const pdf = await printer.webContents.printToPDF({
+      landscape: !!landscape,
+      pageSize: pdfPageSize(),
+      margins: PDF_MARGINS,
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: PDF_FOOTER,
+      generateDocumentOutline: true, // headings → the PDF's sidebar outline
+    });
+    await fs.writeFile(filePath, pdf);
+    return filePath;
+  } finally {
+    printer.destroy();
+    fs.rm(temp, { force: true }).catch(() => {});
+  }
+});
+
 // Watching the open file (renderer.js "Changed on disk"): its modification time, or null when
 // it's gone. Re-read with file:open-path only once this changes.
 ipcMain.handle('file:stat', async (_event, filePath) => {
@@ -763,6 +819,13 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendToFocused('menu:save') },
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendToFocused('menu:save-as') },
+        {
+          label: 'Export as PDF',
+          submenu: [
+            { label: 'Portrait…', click: () => sendIfOpen('menu:export-pdf-portrait') },
+            { label: 'Landscape…', click: () => sendIfOpen('menu:export-pdf-landscape') },
+          ],
+        },
         { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },
         { type: 'separator' },
         // Tabs (renderer.js "Tabs"): closing the last tab closes the window.

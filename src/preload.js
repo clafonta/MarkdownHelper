@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   diagramFonts: () => ipcRenderer.invoke('fonts:diagram'),
   // Save a converted copy (kind: 'markdown' | 'csv') via a Save dialog; resolves to the path or null.
   exportFile: (content, { defaultName, defaultDir, kind }) => ipcRenderer.invoke('file:export', { content, defaultName, defaultDir, kind }),
+  // Export as PDF: a self-contained HTML document → Save dialog → PDF; resolves to the path or null.
+  exportPdf: (options) => ipcRenderer.invoke('file:export-pdf', options),
   // Native Format menu at (x, y) in the window; resolves when it closes. Picks arrive as 'format'.
   showFormatMenu: (options) => ipcRenderer.invoke('format-menu:show', options),
   // Right-click menu of the editable preview at (x, y); picks arrive as 'preview-format'.
@@ -72,6 +74,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
       'menu:undo': 'undo',
       'menu:redo': 'redo',
       'menu:reload': 'reload',
+      'menu:export-pdf-portrait': 'export-pdf-portrait',
+      'menu:export-pdf-landscape': 'export-pdf-landscape',
       'menu:close-tab': 'close-tab',
       'menu:next-tab': 'next-tab',
       'menu:previous-tab': 'previous-tab',

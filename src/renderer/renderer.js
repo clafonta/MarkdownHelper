@@ -3056,6 +3056,94 @@
   setInterval(() => { if (document.visibilityState === 'visible') checkDisk(); }, DISK_POLL_MS);
   window.addEventListener('focus', () => checkDisk());
 
+  // ---------- Export as PDF (File ▸ Export as PDF ▸ Portrait / Landscape) ----------
+  // A standalone HTML document of what the preview shows, always in the light theme (paper is
+  // white): the app's own stylesheets by absolute URL, print-only CSS on top, Mermaid diagrams
+  // redrawn light, relative images resolved next to the file (<base>). main.js prints it with
+  // Chromium (printToPDF). HTML documents print as themselves (no scripts); code and JSON as text.
+  const PRINT_CSS = `
+    html, body { height: auto; overflow: visible; background: #fff; }
+    body { display: block; margin: 0; }
+    .markdown-body { padding: 0; font-size: 10.5pt; line-height: 1.6; }
+    .markdown-body pre { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .markdown-body table { display: table; overflow: visible; }
+    .markdown-body thead { display: table-header-group; }
+    .markdown-body .data-table th { position: static; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { break-after: avoid; break-inside: avoid; }
+    .markdown-body tr, .markdown-body img, .markdown-body li, .markdown-body blockquote, .mermaid-diagram { break-inside: avoid; }
+    .mermaid-diagram img { cursor: auto; }
+    .json-toolbar { display: none; }
+  `;
+  const escapeAttr = escapeHtml; // (escapes " too)
+
+  /** The preview's content for printing: a detached copy, diagrams redrawn in the light theme. */
+  async function printBody() {
+    if (kind === 'json') {
+      const checked = window.DataPreview.checkJson(editor.value);
+      return `<pre><code>${escapeHtml(checked.ok ? checked.pretty : editor.value)}</code></pre>`;
+    }
+    if (kind === 'code' || !preview.childElementCount) {
+      const ext = (doc.filePath || '').split('.').pop().toLowerCase();
+      const code = make('code', '', editor.value);
+      const holder = make('pre');
+      holder.append(code);
+      if (window.hljs?.getLanguage(ext)) {
+        code.className = `language-${ext}`;
+        const wrap = make('div');
+        wrap.append(holder);
+        highlightCode(wrap);
+      }
+      return holder.outerHTML;
+    }
+    const copy = preview.cloneNode(true);
+    const originals = [...preview.querySelectorAll('.mermaid-diagram')];
+    const copies = [...copy.querySelectorAll('.mermaid-diagram')];
+    for (let i = 0; i < originals.length; i += 1) {
+      const result = await window.MermaidRender.render(mermaidSources.get(originals[i]), 'light');
+      const img = copies[i].querySelector('img');
+      copies[i].classList.remove('is-stale');
+      if (result.svg && img) {
+        img.src = window.MermaidRender.svgUrl(result.svg);
+        img.style.width = `${result.width}px`;
+      }
+    }
+    for (const el of copy.querySelectorAll('[contenteditable]')) el.removeAttribute('contenteditable');
+    return copy.innerHTML;
+  }
+
+  async function printDocument(title) {
+    const here = (file) => escapeAttr(new URL(file, location.href).href);
+    const base = doc.filePath ? `<base href="${escapeAttr(folderUrl(doc.filePath))}">` : '';
+    return `<!DOCTYPE html><html lang="en" data-theme="light"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src file: 'unsafe-inline'; font-src file: data:; img-src file: data: https:;">
+${base}<title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="${here('fonts/fonts.css')}"><link rel="stylesheet" href="${here('styles.css')}">
+<style>${PRINT_CSS}</style></head>
+<body><article class="markdown-body">${await printBody()}</article></body></html>`;
+  }
+
+  /** An HTML page with a policy that blocks its scripts, placed where the parser still reads it. */
+  function withoutScripts(source) {
+    const csp = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'">`;
+    const head = source.match(/<head(\s[^>]*)?>/i);
+    if (head) return source.slice(0, head.index + head[0].length) + csp + source.slice(head.index + head[0].length);
+    const doctype = source.match(/^\s*<!doctype[^>]*>/i);
+    if (doctype) return doctype[0] + csp + source.slice(doctype[0].length);
+    return csp + source;
+  }
+
+  async function exportPdf(landscape) {
+    try {
+      const title = doc.filePath ? baseName(doc.filePath).replace(/\.[^.]+$/, '') : 'Untitled';
+      // An HTML document prints as the page it is, scripts off (as in its preview).
+      const html = kind === 'html' ? withoutScripts(withBase(editor.value, doc.filePath)) : await printDocument(title);
+      const dir = doc.filePath ? doc.filePath.split(/[\\/]/).slice(0, -1).join('/') : folder?.path;
+      await bridge.exportPdf({ html, title, landscape, defaultDir: dir || null });
+    } catch (err) {
+      reportError('export the PDF', err);
+    }
+  }
+
   /** A new, empty Untitled tab (File ▸ New Tab, ⌘T). */
   function newFile() {
     const tab = makeTab(null, '');
@@ -3073,6 +3161,8 @@
       case 'save': return save(false);
       case 'save-as': return save(true);
       case 'reload': return reloadFromDisk();
+      case 'export-pdf-portrait': return exportPdf(false);
+      case 'export-pdf-landscape': return exportPdf(true);
       case 'close-tab': return closeTab();
       case 'next-tab': return showTab(1);
       case 'previous-tab': return showTab(-1);
