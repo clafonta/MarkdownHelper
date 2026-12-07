@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   closeFolder: () => ipcRenderer.send('folder:close'),
   isFolder: (p) => ipcRenderer.invoke('path:is-folder', p),
   confirmUnsaved: (fileName) => ipcRenderer.invoke('dialog:confirm-unsaved', fileName),
+  // Reload from Disk over unsaved changes: true = reload.
+  confirmReload: (fileName) => ipcRenderer.invoke('dialog:confirm-reload', fileName),
   // Closing a window with several unsaved tabs: 'review' | 'discard' | 'cancel'.
   confirmUnsavedMany: (count) => ipcRenderer.invoke('dialog:confirm-unsaved-many', count),
   getPathForFile: (file) => webUtils.getPathForFile(file),
@@ -54,7 +56,7 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   respondToClose: (proceed) => ipcRenderer.send('app:close-response', proceed),
 
   // Menu commands: 'new' | 'open' | 'open-folder' | 'save' | 'save-as' | 'copy-formatted' |
-  // 'undo' | 'redo' | 'close-tab' | 'next-tab' | 'previous-tab' |
+  // 'undo' | 'redo' | 'reload' | 'close-tab' | 'next-tab' | 'previous-tab' |
   // 'request-close', plus 'open-path' / 'open-folder-path' with a path argument and 'format' with
   // a FORMAT_COMMANDS key from renderer.js ('clean-up', 'uppercase', 'convert-table', …).
   onCommand: (handler) => {
@@ -67,6 +69,7 @@ contextBridge.exposeInMainWorld('markdownHelper', {
       'menu:copy-formatted': 'copy-formatted',
       'menu:undo': 'undo',
       'menu:redo': 'redo',
+      'menu:reload': 'reload',
       'menu:close-tab': 'close-tab',
       'menu:next-tab': 'next-tab',
       'menu:previous-tab': 'previous-tab',

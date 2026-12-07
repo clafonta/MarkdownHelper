@@ -148,6 +148,11 @@ dark mode toggle (right).
   prompt per tab). `doc:state` reports `dirty` = any tab. ⌘T = new tab, ⌘N = new window
   (`createWindow({ blank: true })`, `?blank` → empty Untitled instead of the welcome text).
   The tab row (`#tab-bar`, in `.doc-area` above `.panes`) only shows with 2+ tabs.
+- Reload from Disk (`#btn-reload` in the header, File ▸ Reload from Disk ⌘R → `menu:reload` →
+  `reloadFromDisk` in renderer.js): re-reads the active tab's file via `openPath`, asks first
+  (`dialog:confirm-reload`) if it's dirty, sets `savedContent` then `replaceRange`s the whole text
+  (one undo step), keeps selection/scroll, re-renders, refreshes the sidebar. View ▸ Reload (the
+  page) moved to ⌥⇧⌘R since it would drop every tab's unsaved text.
 - Unsaved-text recovery: renderer keeps a copy per open tab (its `id`, written by
   `saveRecovery` 1 s after a change via `noteRecovery` in `updateDirty`; deleted when the doc is
   clean). `flushRecovery(tab)` writes it immediately when a tab or window closes after "Don't Save". Storage: `recovery:*` IPC in main → userData/Recovery/

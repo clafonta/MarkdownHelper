@@ -274,6 +274,20 @@ ipcMain.handle('dialog:confirm-unsaved', async (event, fileName) => {
   return ['save', 'discard', 'cancel'][response];
 });
 
+// Reload from Disk with unsaved changes. Returns true to discard them and reload.
+ipcMain.handle('dialog:confirm-reload', async (event, fileName) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Reload', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    message: `Reload “${fileName}” from disk?`,
+    detail: 'Your unsaved changes will be replaced by the version on disk. You can still get them back with Undo.',
+  });
+  return response === 0;
+});
+
 // Closing a window (or quitting) with several tabs that have changes; the renderer then asks
 // about each tab after 'review'. Returns 'review' | 'discard' | 'cancel'.
 ipcMain.handle('dialog:confirm-unsaved-many', async (event, count) => {
@@ -703,6 +717,7 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendToFocused('menu:save') },
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendToFocused('menu:save-as') },
+        { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },
         { type: 'separator' },
         // Tabs (renderer.js "Tabs"): closing the last tab closes the window.
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => sendIfOpen('menu:close-tab') },
@@ -755,7 +770,8 @@ function buildMenu() {
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
-        { role: 'reload' },
+        // ⌘R is File ▸ Reload from Disk; reloading the page would drop every tab's unsaved text.
+        { role: 'reload', accelerator: 'Alt+Shift+CmdOrCtrl+R' },
         { role: 'toggleDevTools' },
       ],
     },

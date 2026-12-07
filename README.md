@@ -38,6 +38,7 @@ Diagrams are drawn with [Mermaid](https://mermaid.js.org/).
 | Cmd + Shift + O | Open Folder |
 | Cmd + S         | Save     |
 | Cmd + Shift + S | Save As  |
+| Cmd + R         | Reload from Disk (also the ⟳ button in the header) |
 | Cmd + W         | Close Tab |
 | Cmd + Shift + W | Close Window |
 | Ctrl + Tab, Cmd + Shift + ] | Next Tab (with Shift / `[`: previous) |
@@ -48,6 +49,10 @@ another. Unsaved changes are flagged in the header and with a dot on the tab; yo
 save before closing a tab, the window, or quitting. Clicking or arrowing through files in the
 folder sidebar reuses one *browsing* tab (shown in italics) until you edit it, double-click it,
 or open the file with Enter.
+
+**Reload from Disk** (the ⟳ button in the header, or Cmd+R) reads the open file again, for when
+another program changed it, and refreshes the folder sidebar. If the document has unsaved changes
+you're asked first; either way Cmd+Z brings back what was in the editor.
 
 **Unsaved text is recoverable.** While a document has unsaved changes, Markdown Helper keeps a
 copy of its text (in `~/Library/Application Support/Markdown Helper/Recovery`). If you choose

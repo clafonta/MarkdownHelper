@@ -2832,6 +2832,60 @@
     }
   }
 
+  /**
+   * Reload from Disk (header button, File ▸ Reload from Disk, ⌘R): reads the active tab's file
+   * again, for when another program changed it. Unsaved changes are only replaced after asking,
+   * and the reload is one undo step, so ⌘Z brings back what was in the editor. Also refreshes
+   * the folder sidebar. An Untitled document has nothing to reload; its preview is redrawn.
+   */
+  const reloadButton = document.getElementById('btn-reload');
+  let reloading = false;
+  async function reloadFromDisk() {
+    if (reloading) return;
+    reloading = true;
+    reloadButton.classList.remove('is-spinning');
+    void reloadButton.offsetWidth; // restart the animation
+    reloadButton.classList.add('is-spinning');
+    try {
+      if (folder) refreshFolder();
+      const tab = doc;
+      if (!tab.filePath) {
+        render();
+        return;
+      }
+      if (tab.dirty && !(await bridge.confirmReload(baseName(tab.filePath)))) return;
+      let disk;
+      try {
+        disk = await bridge.openPath(tab.filePath);
+      } catch (err) {
+        reportError('reload the file', err); // deleted or moved, unreadable, too large
+        return;
+      }
+      if (doc !== tab) return; // switched tabs while it was read
+      const [start, end] = [editor.selectionStart, editor.selectionEnd];
+      const editorTop = editor.scrollTop;
+      const previewTop = previewScroller()?.scrollTop || 0;
+      tab.eol = disk.eol;
+      tab.savedContent = disk.content; // before the edit: its input event then finds it clean
+      replaceRange(0, editor.value.length, disk.content);
+      const length = editor.value.length;
+      editor.setSelectionRange(Math.min(start, length), Math.min(end, length));
+      editor.scrollTop = editorTop;
+      tab.dirty = null; // force a state report even if nothing changed
+      updateDirty();
+      render(); // also re-renders a preview that was being edited
+      if (!syncEnabled && kind !== 'html') {
+        const scroller = previewScroller();
+        if (scroller) scroller.scrollTop = previewTop;
+      }
+    } finally {
+      reloading = false;
+    }
+  }
+  reloadButton.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor's selection
+  reloadButton.addEventListener('click', reloadFromDisk);
+  reloadButton.addEventListener('animationend', () => reloadButton.classList.remove('is-spinning'));
+
   /** A new, empty Untitled tab (File ▸ New Tab, ⌘T). */
   function newFile() {
     const tab = makeTab(null, '');
@@ -2848,6 +2902,7 @@
       case 'open-folder-path': return openFolder(arg);
       case 'save': return save(false);
       case 'save-as': return save(true);
+      case 'reload': return reloadFromDisk();
       case 'close-tab': return closeTab();
       case 'next-tab': return showTab(1);
       case 'previous-tab': return showTab(-1);

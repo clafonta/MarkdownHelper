@@ -218,6 +218,27 @@ body {
 .view-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); }
 .view-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .view-icon { width: 15px; height: 15px; }
+.header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.header-btn:hover { background: var(--btn-hover); color: var(--text); }
+.header-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.header-btn:disabled { opacity: 0.45; cursor: default; background: var(--bg); color: var(--text-muted); }
+/* One turn after a reload, so it's visible that something happened even when nothing changed. */
+.header-btn.is-spinning .view-icon { animation: header-spin 0.5s ease-out; }
+@keyframes header-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .header-btn.is-spinning .view-icon { animation: none; } }
 
 /* View modes (data-view on .panes, set by renderer.js): one pane fills the space. */
 .panes[data-view="editor"] .pane-preview,
