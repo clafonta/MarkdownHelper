@@ -145,8 +145,57 @@ ipcMain.handle('file:export-pdf', async (event, { html, title, landscape, defaul
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
   if (canceled || !filePath) return null;
-  // Written next to nothing of the user's: a temp file, so its stylesheets / fonts (file: URLs)
-  // and the document's relative images (<base>) load as they do in the preview.
+  return withPrintWindow(html, async (printer) => {
+    const pdf = await printer.webContents.printToPDF({
+      landscape: !!landscape,
+      pageSize: pdfPageSize(),
+      margins: PDF_MARGINS,
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: PDF_FOOTER,
+      generateDocumentOutline: true, // headings → the PDF's sidebar outline
+    });
+    await fs.writeFile(filePath, pdf);
+    return filePath;
+  });
+});
+
+// File ▸ Print…: the same document, through the system print dialog (printer, orientation,
+// paper size, copies; its PDF button also saves). Resolves true if it was printed.
+// With no printer set up, Electron doesn't open the dialog at all: say so, and offer the PDF.
+ipcMain.handle('file:print', async (event, { html }) => {
+  if (typeof html !== 'string' || !html) return false;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  let reason = '';
+  const printed = await withPrintWindow(html, (printer) => new Promise((resolve) => {
+    printer.webContents.print({ silent: false, printBackground: true }, (ok, why) => {
+      reason = why || '';
+      resolve(ok);
+    });
+  }));
+  if (printed || !reason || /cancel/i.test(reason)) return printed;
+  const noPrinter = /no printers/i.test(reason);
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Export as PDF…', 'OK'],
+    defaultId: 1,
+    cancelId: 1,
+    message: noPrinter ? 'No printer is set up on this Mac.' : 'The document could not be printed.',
+    detail: noPrinter
+      ? 'Add one in System Settings ▸ Printers & Scanners, or export the document as a PDF instead.'
+      : reason,
+  });
+  if (response === 0) event.sender.send('menu:export-pdf-portrait');
+  return false;
+});
+
+/**
+ * Loads a print document (see renderer.js "Export as PDF") in a hidden, sandboxed window, waits
+ * for its fonts and images, runs `use(printer)`, then closes it. The document goes through a temp
+ * file, so its stylesheets / fonts (file: URLs) and relative images (<base>) load as in the preview.
+ */
+async function withPrintWindow(html, use) {
   const temp = path.join(app.getPath('temp'), `markdown-helper-print-${process.pid}-${Date.now()}.html`);
   await fs.writeFile(temp, html, 'utf8');
   const printer = new BrowserWindow({
@@ -162,23 +211,12 @@ ipcMain.handle('file:export-pdf', async (event, { html, title, landscape, defaul
       Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]),
       new Promise((r) => setTimeout(r, 5000)),
     ]).then(() => true)`);
-    const pdf = await printer.webContents.printToPDF({
-      landscape: !!landscape,
-      pageSize: pdfPageSize(),
-      margins: PDF_MARGINS,
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<div></div>',
-      footerTemplate: PDF_FOOTER,
-      generateDocumentOutline: true, // headings → the PDF's sidebar outline
-    });
-    await fs.writeFile(filePath, pdf);
-    return filePath;
+    return await use(printer);
   } finally {
     printer.destroy();
     fs.rm(temp, { force: true }).catch(() => {});
   }
-});
+}
 
 // Watching the open file (renderer.js "Changed on disk"): its modification time, or null when
 // it's gone. Re-read with file:open-path only once this changes.
@@ -826,6 +864,7 @@ function buildMenu() {
             { label: 'Landscape…', accelerator: 'Shift+CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-landscape') },
           ],
         },
+        { label: 'Print…', accelerator: 'Alt+CmdOrCtrl+P', click: () => sendIfOpen('menu:print') },
         { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },
         { type: 'separator' },
         // Tabs (renderer.js "Tabs"): closing the last tab closes the window.

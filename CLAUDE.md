@@ -155,6 +155,9 @@ dark mode toggle (right).
   redrawn light; HTML kind = its own source + `withBase` + `withoutScripts`; code/JSON = a `<pre>`.
   main `file:export-pdf`: Save dialog → temp .html → hidden sandboxed window → wait for fonts and
   images → `printToPDF` (Letter for US/CA/MX/PH else A4, footer title + page numbers, outline).
+  Print… (⌥⌘P, `printDoc` → `file:print`) uses the same document + `withPrintWindow` and
+  `webContents.print({ silent: false })`. With no printer installed Electron never opens the
+  dialog ("No printers available"): main shows its own message with an Export as PDF… button.
 - Reload from Disk (`#btn-reload` in the header, File ▸ Reload from Disk ⌘R → `menu:reload` →
   `reloadFromDisk` in renderer.js): re-reads the active tab's file via `openPath`, asks first
   (`dialog:confirm-reload`) if it's dirty, sets `savedContent` then `replaceRange`s the whole text

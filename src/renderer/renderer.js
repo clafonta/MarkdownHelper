@@ -3132,11 +3132,25 @@ ${base}<title>${escapeHtml(title)}</title>
     return csp + source;
   }
 
+  /** The document to print or export: the preview as described above, or an HTML page as itself. */
+  async function documentForPrint() {
+    const title = doc.filePath ? baseName(doc.filePath).replace(/\.[^.]+$/, '') : 'Untitled';
+    const html = kind === 'html' ? withoutScripts(withBase(editor.value, doc.filePath)) : await printDocument(title);
+    return { html, title };
+  }
+
+  /** File ▸ Print… (⌥⌘P): the system print dialog. */
+  async function printDoc() {
+    try {
+      await bridge.printDocument({ html: (await documentForPrint()).html });
+    } catch (err) {
+      reportError('print', err);
+    }
+  }
+
   async function exportPdf(landscape) {
     try {
-      const title = doc.filePath ? baseName(doc.filePath).replace(/\.[^.]+$/, '') : 'Untitled';
-      // An HTML document prints as the page it is, scripts off (as in its preview).
-      const html = kind === 'html' ? withoutScripts(withBase(editor.value, doc.filePath)) : await printDocument(title);
+      const { html, title } = await documentForPrint();
       const dir = doc.filePath ? doc.filePath.split(/[\\/]/).slice(0, -1).join('/') : folder?.path;
       await bridge.exportPdf({ html, title, landscape, defaultDir: dir || null });
     } catch (err) {
@@ -3163,6 +3177,7 @@ ${base}<title>${escapeHtml(title)}</title>
       case 'reload': return reloadFromDisk();
       case 'export-pdf-portrait': return exportPdf(false);
       case 'export-pdf-landscape': return exportPdf(true);
+      case 'print': return printDoc();
       case 'close-tab': return closeTab();
       case 'next-tab': return showTab(1);
       case 'previous-tab': return showTab(-1);
