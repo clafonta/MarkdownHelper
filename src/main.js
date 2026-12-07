@@ -860,11 +860,11 @@ function buildMenu() {
         {
           label: 'Export as PDF',
           submenu: [
-            { label: 'Portrait…', accelerator: 'CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-portrait') },
+            { label: 'Portrait…', accelerator: 'Alt+CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-portrait') },
             { label: 'Landscape…', accelerator: 'Shift+CmdOrCtrl+P', click: () => sendIfOpen('menu:export-pdf-landscape') },
           ],
         },
-        { label: 'Print…', accelerator: 'Alt+CmdOrCtrl+P', click: () => sendIfOpen('menu:print') },
+        { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: () => sendIfOpen('menu:print') },
         { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },
         { type: 'separator' },
         // Tabs (renderer.js "Tabs"): closing the last tab closes the window.

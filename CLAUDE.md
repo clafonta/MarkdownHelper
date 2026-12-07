@@ -148,14 +148,14 @@ dark mode toggle (right).
   prompt per tab). `doc:state` reports `dirty` = any tab. ⌘T = new tab, ⌘N = new window
   (`createWindow({ blank: true })`, `?blank` → empty Untitled instead of the welcome text).
   The tab row (`#tab-bar`, in `.doc-area` above `.panes`) only shows with 2+ tabs.
-- Export as PDF (File ▸ Export as PDF ▸ Portrait ⌘P / Landscape ⇧⌘P → `menu:export-pdf-*` →
+- Export as PDF (File ▸ Export as PDF ▸ Portrait ⌥⌘P / Landscape ⇧⌘P → `menu:export-pdf-*` →
   `exportPdf` in renderer.js "Export as PDF"): `printDocument` builds a standalone light-theme
   HTML document (`data-theme="light"`, fonts.css + styles.css by absolute file URL, `PRINT_CSS`,
   `<base>` = the file's folder, a CSP with no scripts) from a clone of `#preview` with Mermaid
   redrawn light; HTML kind = its own source + `withBase` + `withoutScripts`; code/JSON = a `<pre>`.
   main `file:export-pdf`: Save dialog → temp .html → hidden sandboxed window → wait for fonts and
   images → `printToPDF` (Letter for US/CA/MX/PH else A4, footer title + page numbers, outline).
-  Print… (⌥⌘P, `printDoc` → `file:print`) uses the same document + `withPrintWindow` and
+  Print… (⌘P, `printDoc` → `file:print`) uses the same document + `withPrintWindow` and
   `webContents.print({ silent: false })`. With no printer installed Electron never opens the
   dialog ("No printers available"): main shows its own message with an Export as PDF… button.
 - Reload from Disk (`#btn-reload` in the header, File ▸ Reload from Disk ⌘R → `menu:reload` →

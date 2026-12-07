@@ -3139,7 +3139,7 @@ ${base}<title>${escapeHtml(title)}</title>
     return { html, title };
   }
 
-  /** File ▸ Print… (⌥⌘P): the system print dialog. */
+  /** File ▸ Print… (⌘P): the system print dialog. */
   async function printDoc() {
     try {
       await bridge.printDocument({ html: (await documentForPrint()).html });
