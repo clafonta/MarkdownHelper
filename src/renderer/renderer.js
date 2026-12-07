@@ -3139,7 +3139,7 @@ ${base}<title>${escapeHtml(title)}</title>
     return { html, title };
   }
 
-  /** File ▸ Print… (⌘P): the system print dialog. */
+  /** File ▸ Print… (⌘P) and the preview's Print button: the system print dialog. */
   async function printDoc() {
     try {
       await bridge.printDocument({ html: (await documentForPrint()).html });
@@ -3147,6 +3147,13 @@ ${base}<title>${escapeHtml(title)}</title>
       reportError('print', err);
     }
   }
+
+  const printBtn = document.getElementById('btn-print');
+  printBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor's selection
+  printBtn.addEventListener('click', async () => {
+    printBtn.disabled = true; // building the pages and opening the dialog takes a moment
+    try { await printDoc(); } finally { printBtn.disabled = false; }
+  });
 
   async function exportPdf(landscape) {
     try {

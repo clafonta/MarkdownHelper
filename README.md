@@ -57,7 +57,7 @@ or open the file with Enter.
 as a PDF: always the light look, with the app's fonts, colored code and diagrams, page numbers,
 and a clickable outline of the headings. Paper is Letter in the US and Canada, A4 elsewhere.
 HTML files print as the page itself (scripts off); code and JSON files print as text.
-**Print…** (Cmd+P) sends the same pages to the macOS print dialog (printer, orientation,
+**Print…** (Cmd+P, or the Print button in the preview header) sends the same pages to the macOS print dialog (printer, orientation,
 paper, copies). With no printer set up, it says so and offers Export as PDF instead.
 
 **Reload from Disk** (the ⟳ button in the header, or Cmd+R) reads the open file again, for when
