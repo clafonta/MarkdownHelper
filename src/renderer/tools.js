@@ -926,6 +926,23 @@
     return 'p';
   }
 
+  /**
+   * The language of the fenced code block `pos` is in ('' when the fence names none), or null
+   * outside a fenced block.
+   */
+  function codeLanguageAt(text, pos) {
+    const lines = text.split('\n');
+    const i = lineIndexAt(text, pos);
+    const fence = fencedBlocks(lines).find(([a, b]) => a <= i && i <= b);
+    if (!fence) return null;
+    const opener = lines[fence[0]];
+    const marker = opener.match(FENCE)[1];
+    return opener.slice(opener.indexOf(marker) + marker.length).trim().split(/\s+/)[0] || '';
+  }
+
+  /** A code language as it may follow a fence: one word, no backticks (they'd end the fence). */
+  const cleanLanguage = (language) => String(language || '').trim().split(/\s+/)[0].replace(/`/g, '');
+
   const BLOCK_PREFIX = /^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/;
   const stripBlockPrefix = (line) => {
     let out = line;
@@ -937,14 +954,28 @@
    * Makes the selected lines (no selection: the paragraph or line at the cursor) one paragraph
    * type: 'p' (plain text), 'h1'–'h3', 'ul', 'ol', 'blockquote' or 'pre' (fenced code). Picking
    * the type they already have turns it back into plain text. Returns { text, start, end }.
+   *
+   * `language` (only with 'pre'; '' = none) labels the fence (```css). Inside a fenced block it
+   * only relabels that block (it never turns it back into text), keeping its fence characters.
    */
-  function setBlockType(text, start, end, type) {
+  function setBlockType(text, start, end, type, { language } = {}) {
     const lines = text.split('\n');
     let first = lineIndexAt(text, start);
     let last = lineIndexAt(text, end > start && text[end - 1] === '\n' ? end - 1 : end);
     const kinds = classifyLines(lines);
     const current = blockTypeAt(text, start);
     const fence = fencedBlocks(lines).find(([a, b]) => a <= first && first <= b);
+    const lang = type === 'pre' && language !== undefined ? cleanLanguage(language) : null;
+    if (fence && lang !== null) {
+      const opener = lines[fence[0]];
+      const [, indent, marker] = opener.match(/^(\s*)(`{3,}|~{3,})/);
+      const relabeled = indent + marker + lang;
+      const from = lineOffset(lines, fence[0]);
+      const delta = relabeled.length - opener.length;
+      const shift = (p) => (p > from + indent.length + marker.length ? Math.max(from + relabeled.length, p + delta) : p);
+      const result = text.slice(0, from) + relabeled + text.slice(from + opener.length);
+      return { text: result, start: shift(start), end: shift(end) };
+    }
     let content;
     if (fence) {
       first = fence[0];
@@ -957,7 +988,7 @@
       }
       content = lines.slice(first, last + 1).map(stripBlockPrefix);
     }
-    const target = type === current && type !== 'p' ? 'p' : type;
+    const target = type === current && type !== 'p' && lang === null ? 'p' : type;
     const filled = content.filter((l) => l.trim());
     let out;
     let number = 0;
@@ -968,7 +999,13 @@
       case 'ul': out = content.map((l) => (l.trim() ? `- ${l.trim()}` : l)); break;
       case 'ol': out = content.map((l) => (l.trim() ? `${(number += 1)}. ${l.trim()}` : l)); break;
       case 'blockquote': out = content.map((l) => (l.trim() ? `> ${l}` : '>')); break;
-      case 'pre': out = ['```', ...content, '```']; break;
+      case 'pre': {
+        // A fence longer than any backtick run inside, so the content can't close it early.
+        const longest = Math.max(2, ...content.map((l) => (l.match(/^\s*(`+)/) || ['', ''])[1].length));
+        const marker = '`'.repeat(longest + 1);
+        out = [marker + (lang || ''), ...content, marker];
+        break;
+      }
       default: out = content;
     }
     const from = lineOffset(lines, first);
@@ -1361,7 +1398,7 @@
 
   const api = {
     quickScrub, joinLines, formatTables, changeCase, cleanUpText, toTable, alignedToTable, toggleEmphasis, toggleInline,
-    inlineStylesAt, blockTypeAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
+    inlineStylesAt, blockTypeAt, codeLanguageAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
     delimitedToMarkdown, markdownTableToCsv,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

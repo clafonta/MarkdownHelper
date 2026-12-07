@@ -66,11 +66,44 @@
       // Raw HTML can't be edited as Markdown: it stays as written (but can be deleted).
       if (token.type === 'html') lockPreviewBlock(i, [...html.childNodes]);
       for (const box of html.querySelectorAll('input[type="checkbox"]')) box.disabled = false; // tickable
+      if (token.type === 'code') highlightCode(html);
       fragment.append(html);
     });
     preview.replaceChildren(fragment);
     previewRendered();
     if (diagrams) drawPendingDiagrams();
+  }
+
+  // ---------- Syntax colors (```css, ```python … in the preview) ----------
+  // highlight.js (src/vendor, see scripts/vendor.js) colors a fenced block whose language it
+  // knows; the colors are CSS (.hljs-* in styles.css, light and dark). Blocks without a language
+  // stay plain (no guessing). The <code> keeps its language-x class: editing in the preview and
+  // html-to-markdown read the language from it; Copy strips the spans' classes (no colors).
+  const HIGHLIGHT_CACHE_MAX = 300;
+  const highlighted = new Map(); // language + source → sanitized HTML (re-rendered every keystroke)
+
+  function highlightCode(root) {
+    const hljs = window.hljs;
+    if (!hljs) return;
+    for (const code of root.querySelectorAll('pre > code[class*="language-"]')) {
+      const language = (code.className.match(/(?:^|\s)language-(\S+)/) || [])[1];
+      if (!language || !hljs.getLanguage(language)) continue;
+      const source = code.textContent;
+      const key = `${language}\u0000${source}`;
+      let html = highlighted.get(key);
+      if (html === undefined) {
+        try {
+          html = DOMPurify.sanitize(hljs.highlight(source, { language, ignoreIllegals: true }).value);
+        } catch {
+          html = null;
+        }
+        if (highlighted.size >= HIGHLIGHT_CACHE_MAX) highlighted.delete(highlighted.keys().next().value);
+        highlighted.set(key, html);
+      }
+      if (html === null) continue;
+      code.innerHTML = html;
+      code.classList.add('hljs');
+    }
   }
 
   /** A one-token list for marked.parser(); reference-style links are defined document-wide. */
@@ -864,6 +897,7 @@
       strike: document.queryCommandState('strikeThrough'),
       code: !inPre && !!el.closest('code'),
       block,
+      codeLanguage: inPre ? codeLanguageOf(el.closest('pre')) : null,
       table,
     };
   }
@@ -1160,11 +1194,18 @@
     return out;
   }
 
+  /** A preview code block's language ('' = none), from marked's <code class="language-x">. */
+  const codeLanguageOf = (pre) => (pre?.querySelector('code')?.className.match(/(?:^|\s)language-(\S+)/) || [])[1] || '';
+  const languageClass = (language) => {
+    const clean = String(language || '').trim().split(/\s+/)[0].replace(/`/g, '');
+    return clean ? `language-${clean}` : '';
+  };
+
   /** New elements of `type` holding the given lines' contents. */
-  function buildLines(type, lines) {
+  function buildLines(type, lines, language = '') {
     if (type === 'pre') {
       const pre = make('pre');
-      pre.append(make('code', '', lines.map((l) => l.el.innerText.replace(/\n$/, '')).join('\n')));
+      pre.append(make('code', languageClass(language), lines.map((l) => l.el.innerText.replace(/\n$/, '')).join('\n')));
       return [pre];
     }
     // A code block's lines each become a line of their own (as plain text).
@@ -1185,10 +1226,22 @@
    * Makes the selected lines (or the line at the cursor) `target`: 'p' | 'h1'–'h3' | 'ul' | 'ol' |
    * 'blockquote' | 'pre'. If they all already are, they become normal text instead.
    */
-  function setPreviewBlockType(target) {
+  function setPreviewBlockType(target, { language } = {}) {
     const sel = getSelection();
     if (!sel.rangeCount) return;
     const range = sel.getRangeAt(0);
+    // Code Block ▸ a language inside a code block: only relabel it.
+    const inPre = language !== undefined && selectionElement()?.closest('pre');
+    if (inPre && preview.contains(inPre) && inPre.isContentEditable) {
+      const code = inPre.querySelector('code') || inPre;
+      if (code === inPre) return;
+      const cls = languageClass(language);
+      if (code.className === cls) return;
+      code.className = cls;
+      if (!cls) code.removeAttribute('class');
+      syncFromPreview(inPre, 'formatBlock');
+      return;
+    }
     // Runs of convertible top-level blocks in the selection (tables, rules, diagrams split runs).
     const runs = [];
     let run = [];
@@ -1201,7 +1254,7 @@
     const runLines = runs.map((blocks) => blocks.flatMap(linesOf));
     const picked = runLines.flat().filter((l) => range.intersectsNode(l.el));
     if (!picked.length) return;
-    const type = picked.every((l) => l.type === target) ? 'p' : target; // again = off
+    const type = language === undefined && picked.every((l) => l.type === target) ? 'p' : target; // again = off
     const created = [];
     runs.forEach((blocks, i) => {
       const lines = runLines[i];
@@ -1209,7 +1262,7 @@
       if (!mine.length) return;
       const first = lines.indexOf(mine[0]);
       const last = lines.indexOf(mine[mine.length - 1]);
-      const made = buildLines(type, mine);
+      const made = buildLines(type, mine, language);
       created.push(...made);
       blocks[0].before(...regroup(lines.slice(0, first)), ...made, ...regroup(lines.slice(last + 1)));
       for (const el of blocks) el.remove();
@@ -1260,7 +1313,9 @@
         case 'italic': document.execCommand('italic'); break;
         case 'strike': document.execCommand('strikeThrough'); break;
         case 'code': toggleInlineCode(); break;
-        default: setPreviewBlockType(command); // p, h1–h3, ul, ol, blockquote, pre
+        default:
+          if (command.startsWith('pre-lang:')) setPreviewBlockType('pre', { language: command.slice(9) });
+          else setPreviewBlockType(command); // p, h1–h3, ul, ol, blockquote, pre
       }
     } finally {
       applyingFormat = false;
@@ -1946,6 +2001,7 @@
       hasSelection: s !== e,
       ...T.inlineStylesAt(value, s, e),
       block,
+      codeLanguage: block === 'pre' ? T.codeLanguageAt(value, s) : null,
       table: table && { align: table.align, header: table.header },
     };
   }
@@ -1976,7 +2032,12 @@
     'sentence-case': () => applyTool(caseTool('sentence')),
   };
   /** Runs a menu / shortcut command; what it changed lights up briefly, as in the preview. */
-  function runFormatCommand(command, run = FORMAT_COMMANDS[command]) {
+  /** Code Block ▸ a language ('pre-lang:css'; 'pre-lang:' = none): new block, or relabels this one. */
+  const codeBlockCommand = (language) => () => markdownTools
+    && applyEdit(T.setBlockType(editor.value, editor.selectionStart, editor.selectionEnd, 'pre', { language }));
+
+  function runFormatCommand(command, run = FORMAT_COMMANDS[command]
+    ?? (command?.startsWith('pre-lang:') ? codeBlockCommand(command.slice(9)) : undefined)) {
     const before = editor.value;
     const at = editor.selectionStart;
     run?.();

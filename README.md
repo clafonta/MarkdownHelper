@@ -26,7 +26,8 @@ It runs automatically after `npm install` and before `npm start`.
 Fonts: [Inter](https://rsms.me/inter/), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font License, bundled in `src/renderer/fonts/`); icons from [Lucide](https://lucide.dev) (ISC).
 
 Markdown is rendered with [marked](https://github.com/markedjs/marked) and sanitized with [DOMPurify](https://github.com/cure53/DOMPurify).
-Diagrams are drawn with [Mermaid](https://mermaid.js.org/).
+Diagrams are drawn with [Mermaid](https://mermaid.js.org/); code blocks are colored with
+[highlight.js](https://highlightjs.org/) (BSD-3-Clause).
 
 ## Files
 
@@ -235,7 +236,10 @@ Bold, Italic, Strikethrough, Inline Code, and Normal Text, Heading 1–3, Bullet
 List, Quote, Code Block for the line(s) you're on (a paragraph as a whole if nothing is
 selected), and the Table submenu (Insert Table… with a size grid; in a table: insert / delete rows and columns,
 column alignment). Checkmarks show what's already applied; picking it again removes it. What
-changed lights up for a moment. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
+changed lights up for a moment. **Code Block** is a submenu: No Language, or a language (CSS,
+JavaScript, Python, SQL, …) written after the fence (```` ```css ````); inside a code block it
+changes that block's language (Normal Text turns it back into text). The preview colors code
+blocks by their language, in light and dark mode; blocks without one stay plain. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
 
 **Text tools:**
 

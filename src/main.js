@@ -434,6 +434,37 @@ const menuHeading = (label) => ({ label, enabled: false });
 const SEPARATOR = { type: 'separator' };
 const CLIPBOARD = [SEPARATOR, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }];
 
+// Code Block ▸ languages: [menu label, what goes after the ``` fence].
+const CODE_LANGUAGES = [
+  ['Bash', 'bash'], ['C', 'c'], ['C#', 'csharp'], ['C++', 'cpp'], ['CSS', 'css'], ['Diff', 'diff'],
+  ['Go', 'go'], ['HTML', 'html'], ['Java', 'java'], ['JavaScript', 'javascript'], ['JSON', 'json'],
+  ['Kotlin', 'kotlin'], ['Markdown', 'markdown'], ['Mermaid', 'mermaid'], ['PHP', 'php'],
+  ['PowerShell', 'powershell'], ['Python', 'python'], ['Ruby', 'ruby'], ['Rust', 'rust'],
+  ['SQL', 'sql'], ['Swift', 'swift'], ['TypeScript', 'typescript'], ['XML', 'xml'], ['YAML', 'yaml'],
+];
+
+/**
+ * The Code Block submenu: no language, or one of CODE_LANGUAGES (command 'pre-lang:<id>').
+ * `language`: the block at the cursor's own ('' = none; null = not in a code block). One that
+ * isn't in the list (```js) is shown checked at the top, so the menu says what's there.
+ */
+function codeBlockMenu(item, language, enabled) {
+  const current = typeof language === 'string' ? language.slice(0, 40) : null;
+  const known = CODE_LANGUAGES.some(([, id]) => id === current?.toLowerCase());
+  const own = current && !known ? [item(current, '```' + current, `pre-lang:${current}`, true), SEPARATOR] : [];
+  return {
+    label: 'Code Block',
+    sublabel: current ? '```' + current : '```lang code ```',
+    enabled,
+    submenu: [
+      ...own,
+      item('No Language', '```', 'pre-lang:', current === ''),
+      SEPARATOR,
+      ...CODE_LANGUAGES.map(([label, id]) => item(label, '```' + id, `pre-lang:${id}`, current?.toLowerCase() === id)),
+    ],
+  };
+}
+
 /**
  * Text styles; then the paragraph types (not in a table: a cell can't hold them); then a Table
  * submenu, so the top level stays short: in a table, its rows / columns / alignment, elsewhere
@@ -457,7 +488,7 @@ function formattingItems(item, state) {
     item('Bulleted List', '- item', 'ul', block === 'ul'),
     item('Numbered List', '1. item', 'ol', block === 'ol'),
     item('Quote', '> text', 'blockquote', block === 'blockquote'),
-    item('Code Block', '``` code ```', 'pre', block === 'pre'),
+    codeBlockMenu(item, block === 'pre' ? (state.codeLanguage ?? '') : null, item('', '', '').enabled),
   ];
   const tableItems = table
     ? [

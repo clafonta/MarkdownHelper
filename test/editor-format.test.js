@@ -132,3 +132,24 @@ test('insertTable: any number of columns and rows; 0 rows = just the header', ()
   assert.equal(wide.length, 5);
   assert.equal(wide[0].split('|').length - 2, 5);
 });
+
+test('setBlockType: code block with a language', () => {
+  const { codeLanguageAt } = require('../src/renderer/tools.js');
+  // new block: the language goes after the fence
+  assert.equal(run(setBlockType, 'a\n\nb«ody {}\n\nc', 'pre', { language: 'css' }), 'a\n\n```css\nbody {}\n```«\n\nc');
+  assert.equal(run(setBlockType, 'x«', 'pre', { language: '' }), '```\nx\n```«');
+  // inside a block: relabel only (never back to text), fence characters kept
+  assert.equal(run(setBlockType, '```js\nle«t x;\n```', 'pre', { language: 'javascript' }), '```javascript\nle«t x;\n```');
+  assert.equal(run(setBlockType, '~~~~\nle«t x;\n~~~~', 'pre', { language: 'ts' }), '~~~~ts\nle«t x;\n~~~~');
+  assert.equal(run(setBlockType, '```python\nx«\n```', 'pre', { language: '' }), '```\nx«\n```');
+  assert.equal(run(setBlockType, '```python\nx«\n```', 'pre', { language: 'python' }), '```python\nx«\n```');
+  // a language can't break the fence: one word, no backticks
+  assert.equal(run(setBlockType, 'x«', 'pre', { language: ' c`s s ' }), '```cs\nx\n```«');
+  // content that starts with backticks gets a longer fence
+  assert.equal(run(setBlockType, '«a\n``` b»', 'pre', { language: 'md' }), '«````md\na\n``` b\n````»');
+
+  assert.equal(codeLanguageAt('```css\nbody {}\n```', 8), 'css');
+  assert.equal(codeLanguageAt('```\nx\n```', 4), '');
+  assert.equal(codeLanguageAt('~~~ js extra\nx\n~~~', 14), 'js');
+  assert.equal(codeLanguageAt('plain', 1), null);
+});

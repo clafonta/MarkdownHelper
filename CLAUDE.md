@@ -77,7 +77,7 @@ dark mode toggle (right).
   `node_modules/electron/path.txt` at it, sets the Info.plist names (menu bar), copies our icon,
   re-signs ad hoc. Electron's installer then sees path.txt as changed, so `npm install`
   re-extracts a stock Electron.app; postinstall re-brands it. Restart `npm start` after it runs.
-- `scripts/vendor.js` – copies `node_modules/mermaid/dist/mermaid.min.js` (+ license) into
+- `scripts/vendor.js` – copies `node_modules/mermaid/dist/mermaid.min.js` and highlight.js (+ licenses) into
   `src/vendor/` (git-ignored) on postinstall / prestart / predist. mermaid is a **devDependency on
   purpose**: as a dependency electron-builder would pack its ~200 MB dependency tree into the app.
 - `scripts/mdh` – shell launcher (`open -a "Markdown Helper" …`); creates missing files, passes
@@ -187,6 +187,18 @@ dark mode toggle (right).
   (inline code, URLs, tags, entities) are the shared building blocks: reuse them for new tools.
   `changeCase(text, 'upper'|'lower'|'title'|'sentence', { markdown })`; non-Markdown kinds pass
   `markdown: false`. `toTable` reuses `parseDelimited` from data-preview.js (loaded first).
+- Code Block ▸ language: `codeBlockMenu` + `CODE_LANGUAGES` in main.js (in `formattingItems`, so
+  both panes), commands `pre-lang:<id>` (`'pre-lang:'` = none; state `codeLanguage` from
+  `T.codeLanguageAt` / the preview's `<code class="language-x">`). Editor: `setBlockType(…, 'pre',
+  { language })` wraps, or inside a fence only relabels the opener (never toggles off). Preview:
+  `setPreviewBlockType('pre', { language })` sets the `<code>` class; html-to-markdown writes it.
+- Syntax colors: `highlightCode` in renderer.js ("Syntax colors") runs on each `code` token after
+  DOMPurify: highlight.js (`src/vendor/highlight.min.js` = the cdn-assets "common" build, +
+  `highlight-powershell.min.js`; devDependency `@highlightjs/cdn-assets`, copied by vendor.js like
+  mermaid) for a known `language-x` only (no auto-detect); output sanitized and cached. Colors are
+  `--hl-*` variables per theme + `.hljs-*` rules in styles.css (after GitHub's themes). Copy
+  strips the classes, so pasted code has no colors. A new Code Block language that isn't in the
+  common build needs its `languages/<x>.min.js` added to vendor.js and index.html.
 - `applyTool(..., { block: true })`: no selection = the paragraph around the cursor (Convert to Table).
 - Preview rendering is per top-level marked token, each element tagged `data-line` = source line;
   sync scroll depends on that. Sanitize everything with DOMPurify.
