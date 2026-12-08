@@ -942,6 +942,9 @@ body {
 .markdown-body li + li { margin-top: 0.25em; }
 .markdown-body a { color: var(--accent); text-decoration: none; }
 .markdown-body a:hover { text-decoration: underline; }
+.markdown-body a.wikilink { border-bottom: 1px dotted color-mix(in srgb, var(--accent) 55%, transparent); }
+.markdown-body a.wikilink:hover { text-decoration: none; border-bottom-style: solid; }
+.markdown-body a.wikilink.is-unresolved { color: var(--text-muted); border-bottom-color: var(--text-muted); opacity: 0.85; }
 .markdown-body blockquote {
   padding: 0 1em;
   color: var(--text-muted);

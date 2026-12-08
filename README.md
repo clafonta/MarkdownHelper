@@ -102,6 +102,24 @@ and expand folders.
 
 These only ever act inside the open folder.
 
+### Links between notes
+
+With a folder open, `[[wikilinks]]` work the way they do in Obsidian, so an Obsidian vault opens
+as is:
+
+- `[[Note]]` links to `Note.md` anywhere in the folder (case doesn't matter). If several notes
+  have that name, the one in the same folder wins, else the one closest to the top.
+- `[[folder/Note]]` picks one by path, `[[Note#Heading]]` jumps to a heading, `[[Note|text]]`
+  shows *text* instead, and `[[#Heading]]` is a heading in the same note. `![[image.png]]`
+  (an embed in Obsidian) is shown as a link. Files other than notes need their extension.
+- In the preview, links are underlined with dots; links to notes that don't exist yet are grey.
+  **Cmd+click** follows a link; following a grey one offers to create the note.
+- Ordinary Markdown links to other files (`[text](other.md#Heading)`) open with Cmd+click too.
+- The folder is watched: when another program (Git, another editor, an AI agent …) adds, changes,
+  renames or deletes files, the sidebar and the links update by themselves.
+- Links inside code, and in front matter, are ignored. Editing a link's text in the preview
+  keeps the link and makes the new text its alias.
+
 ### Command line
 
 `scripts/mdh` opens files and folders from the terminal. Install it without admin rights:

@@ -11,6 +11,56 @@
   // ---------- Preview rendering ----------
   marked.setOptions({ gfm: true, breaks: false });
 
+  // ---------- Links between notes: [[wikilinks]] (parsing + resolution in link-index.js) ----------
+  // With a folder open, links resolve the way Obsidian does (by note name anywhere in the folder;
+  // see link-index.js) against `vault.files`, which main keeps current by watching the folder.
+  // Each link is drawn as <a class="wikilink" data-wikilink="Note#H|alias" data-label="shown">;
+  // html-to-markdown.js turns that back into [[…]] when the preview is edited. Links that don't
+  // resolve get .is-unresolved; Cmd+click follows a link (creating the note if it's missing).
+  const LinkIndex = window.LinkIndex;
+  let vault = null; // { root, sep, files, resolver } for the open folder, or null
+  const escapeText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /** filePath (absolute) as a vault path ("a/b.md"), or null if it's outside the open folder. */
+  function vaultPathOf(filePath) {
+    if (!vault || !filePath) return null;
+    const prefix = vault.root.replace(/[\\/]$/, '') + vault.sep;
+    return filePath.startsWith(prefix) ? filePath.slice(prefix.length).split(vault.sep).join('/') : null;
+  }
+  const absoluteOf = (rel) => vault.root.replace(/[\\/]$/, '') + vault.sep + rel.split('/').join(vault.sep);
+
+  /** The vault path a wikilink target resolves to from the active document; null = not found; undefined = no folder open. */
+  function resolveWikilink(target) {
+    if (!vault) return undefined;
+    return vault.resolver.resolve(target, vaultPathOf(doc?.filePath) || '');
+  }
+
+  marked.use({
+    extensions: [{
+      name: 'wikilink',
+      level: 'inline',
+      start(src) {
+        const i = src.search(/!?\[\[/);
+        return i < 0 ? undefined : i;
+      },
+      tokenizer(src) {
+        const m = /^(!?)\[\[([^[\]\n]+?)\]\]/.exec(src);
+        if (!m) return undefined;
+        const parts = LinkIndex.parseWikilink(m[2]);
+        if (!parts.target && !parts.heading) return undefined;
+        return { type: 'wikilink', raw: m[0], inner: m[2], embed: m[1] === '!', ...parts };
+      },
+      renderer(token) {
+        const resolved = resolveWikilink(token.target);
+        const label = LinkIndex.wikilinkLabel(token);
+        const title = resolved === undefined ? token.target || label
+          : resolved ? resolved : `${token.target} doesn't exist yet: ⌘-click to create it`;
+        return `<a class="wikilink${resolved === null ? ' is-unresolved' : ''}" href="#" data-wikilink="${escapeText(token.inner)}"`
+          + `${token.embed ? ' data-embed="1"' : ''} data-label="${escapeText(label)}" title="${escapeText(title)}">${escapeText(label)}</a>`;
+      },
+    }],
+  });
+
   let renderQueued = false;
   function render() {
     renderQueued = false;
@@ -1424,9 +1474,78 @@
     e.preventDefault();
     if (!e.metaKey) return;
     const href = a.getAttribute('href');
-    if (href.startsWith('#')) preview.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)?.scrollIntoView();
+    if (a.dataset.wikilink) followWikilink(a.dataset.wikilink);
+    else if (href.startsWith('#')) preview.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)?.scrollIntoView();
     else if (/^https?:/i.test(a.href)) window.open(a.href);
+    else if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) followFileLink(href);
   });
+
+  /** Scrolls the preview to the heading whose text is `heading` (case-insensitive), if any. */
+  function scrollToHeading(heading) {
+    if (!heading) return;
+    const want = heading.replace(/^\^/, '').trim().toLowerCase();
+    const el = [...preview.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((h) => h.textContent.trim().toLowerCase() === want);
+    el?.scrollIntoView({ block: 'start' });
+  }
+
+  // Opens the note a [[wikilink]] points at. A missing note is created (as Obsidian does): next
+  // to the linking note if the link names a folder-less note, else at that path in the folder.
+  async function followWikilink(inner) {
+    const { target, heading } = LinkIndex.parseWikilink(inner);
+    if (!target) { scrollToHeading(heading); return; }
+    const from = doc.filePath;
+    if (!vault) {
+      // No folder open: look next to the document only.
+      if (!from) { reportError('follow the link', new Error('Open a folder to follow links between notes.')); return; }
+      const dir = from.slice(0, Math.max(from.lastIndexOf('/'), from.lastIndexOf('\\')) + 1);
+      await openFile(dir + (/\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`));
+      if (doc.filePath !== from) scrollToHeading(heading);
+      return;
+    }
+    let rel = resolveWikilink(target);
+    if (!rel) {
+      const name = /\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`;
+      const clean = LinkIndex.normalizePath(name.replace(/\\/g, '/').replace(/^\/+/, ''));
+      if (!clean || !(await confirmCreateNote(clean))) return;
+      try {
+        const parts = clean.split('/');
+        let dir = vault.root;
+        for (const part of parts.slice(0, -1)) {
+          const next = dir.replace(/[\\/]$/, '') + vault.sep + part;
+          if (!(await bridge.isFolder(next))) await bridge.createEntry(dir, part, 'folder');
+          dir = next;
+        }
+        await bridge.createEntry(dir, parts[parts.length - 1], 'file');
+        rel = clean;
+        vault.files = [...vault.files, clean].sort();
+        vault.resolver = LinkIndex.createResolver(vault.files);
+      } catch (err) {
+        reportError('create the note', err);
+        return;
+      }
+    }
+    await openFile(absoluteOf(rel));
+    scrollToHeading(heading);
+  }
+
+  const confirmCreateNote = async (rel) => (bridge.confirmCreateNote ? bridge.confirmCreateNote(rel) : false);
+
+  // [text](other.md#Heading): opens the file, relative to the document's folder.
+  async function followFileLink(href) {
+    const from = doc.filePath;
+    if (!from) return;
+    let dest = href;
+    try { dest = decodeURIComponent(href); } catch { /* keep as written */ }
+    const hash = dest.indexOf('#');
+    const heading = hash < 0 ? null : dest.slice(hash + 1);
+    const file = hash < 0 ? dest : dest.slice(0, hash);
+    if (!file) { scrollToHeading(heading); return; }
+    const dir = from.slice(0, Math.max(from.lastIndexOf('/'), from.lastIndexOf('\\')));
+    const rel = LinkIndex.normalizePath(`${dir.replace(/\\/g, '/')}/${file}`.replace(/^\//, ''));
+    if (!rel) return;
+    await openFile((from.startsWith('/') ? '/' : '') + rel);
+    scrollToHeading(heading);
+  }
 
   // Back in the editor: redraw the preview from the source (Chromium's edited DOM is close to,
   // but not exactly, what the Markdown renders to).
@@ -3195,6 +3314,7 @@ ${base}<title>${escapeHtml(title)}</title>
       case 'preview-format': return applyPreviewFormat(arg);
       case 'folder-action': return runFolderAction(arg);
       case 'view': return applyView(arg, true);
+      case 'vault-changed': return vaultChanged();
       case 'find':
         if (arg === 'open' || arg === 'replace') return openFind(arg === 'replace');
         return findNext(arg === 'previous');
@@ -3360,9 +3480,35 @@ ${base}<title>${escapeHtml(title)}</title>
   async function openFolder(folderPath) {
     try {
       showFolder(folderPath ? await bridge.listFolder(folderPath) : await bridge.openFolder());
+      await loadVault();
     } catch (err) {
       reportError('open the folder', err);
     }
+  }
+
+  // ---------- Vault: every file in the folder, for resolving [[links]] ----------
+  // main watches the folder (vault.js) and sends 'vault-changed' when anything in it changes on
+  // disk, whoever changed it: the file list, the sidebar and links are then brought up to date.
+  // `onVaultUpdate` callbacks (backlinks, graph …) run after every update.
+  const onVaultUpdate = [];
+  async function loadVault() {
+    const state = folder ? await bridge.vaultState?.() : null;
+    const before = vault?.files;
+    vault = state && folder ? { ...state, resolver: LinkIndex.createResolver(state.files) } : null;
+    const filesChanged = !before || !vault || before.length !== vault.files.length || before.some((f, i) => f !== vault.files[i]);
+    // Links may now resolve differently. Not while the preview is being edited (the caret would
+    // be lost); it's redrawn anyway when the editor gets the focus back.
+    if (filesChanged && (kind === 'markdown' || kind === 'text') && !preview.contains(document.activeElement)) render();
+    for (const fn of onVaultUpdate) fn();
+  }
+
+  let vaultTimer = null;
+  function vaultChanged() {
+    clearTimeout(vaultTimer);
+    vaultTimer = setTimeout(() => {
+      loadVault().catch((err) => console.error('Vault update failed:', err));
+      refreshFolder();
+    }, 250);
   }
 
   let refreshing = null;
@@ -3378,6 +3524,7 @@ ${base}<title>${escapeHtml(title)}</title>
 
   function closeFolder() {
     folder = null;
+    loadVault();
     expanded.clear();
     sidebar.hidden = true;
     fileTree.replaceChildren();
