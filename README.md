@@ -383,6 +383,32 @@ remembered between launches.
 The transforms live in `src/renderer/tools.js` and the scroll-sync math in `src/renderer/scroll-map.js`;
 run their unit tests with `npm test`.
 
+## Web version (phones, tablets, any browser)
+
+`npm run build:web` builds an installable web app (a PWA) into `dist-web/`: the same editor,
+preview, tools, links, backlinks, search and graph, with a phone layout. `npm run web` builds it
+and serves it at http://localhost:8080 to try it on the computer.
+
+To use it on an iPhone or iPad, put `dist-web/` on any HTTPS host (GitHub Pages, Netlify, your own
+server), open it in Safari, then **Share ▸ Add to Home Screen**. It works offline after the first
+visit.
+
+How it differs from the Mac app:
+
+- **Notes are stored in the browser** (IndexedDB), in one folder called *Notes*. Safari can't open
+  a folder of files on an iPhone, so notes arrive by typing, File ▸ Open (imports a file), or sync.
+- **Sync with GitHub** (the Sync button at the bottom of the sidebar; ⚙ next to it for settings):
+  notes are synced two-way with a folder of a GitHub repository through GitHub's API, so the same
+  repository can be the desktop app's folder (synced there with Git sync). Use a fine-grained
+  personal access token limited to that repository with *Contents: Read and write*; it is stored
+  in the browser's local storage on that device only. A note changed on both sides keeps your
+  version and saves GitHub's next to it as "… (GitHub copy).md".
+- Browsers can clear a site's storage (Safari: after weeks without use, unless added to the Home
+  Screen). Sync regularly; GitHub is the safe copy.
+- On a phone one pane shows at a time (the code / eye buttons switch), and the file list is a
+  drawer (☰). Menus are drawn by the page; Cmd/Ctrl shortcuts work with a keyboard.
+- Print and Export as PDF use the browser's print dialog (which can save a PDF).
+
 ## Building the app
 
 ```sh

@@ -9,6 +9,8 @@
     "start": "electron .",
     "postinstall": "node scripts/vendor.js && node scripts/brand-dev-electron.js",
     "test": "node --test test/",
+    "build:web": "node scripts/build-web.js",
+    "web": "node scripts/build-web.js && node scripts/serve-web.js",
     "assets": "electron scripts/make-assets.js",
     "predist": "node scripts/vendor.js",
     "dist": "electron-builder --mac --arm64 --x64",
