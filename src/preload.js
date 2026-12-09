@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('markdownHelper', {
       'menu:export-pdf-portrait': 'export-pdf-portrait',
       'menu:export-pdf-landscape': 'export-pdf-landscape',
       'menu:print': 'print',
+      'menu:graph': 'graph',
       'menu:close-tab': 'close-tab',
       'menu:next-tab': 'next-tab',
       'menu:previous-tab': 'previous-tab',
@@ -103,6 +104,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   vaultState: () => ipcRenderer.invoke('vault:state'),
   // [{ from, path, count, mentions: [{ line, context }] }] for the notes linking to filePath.
   vaultBacklinks: (filePath) => ipcRenderer.invoke('vault:backlinks', filePath),
+  // { nodes: [{ id, note, unresolved }], edges: [{ source, target }] } (vault-relative ids).
+  vaultGraph: () => ipcRenderer.invoke('vault:graph'),
   // Search the folder's notes (vault-search.js); unsaved: [[path, text]] of open notes with changes.
   vaultSearch: (options) => ipcRenderer.invoke('vault:search', options),
   // Before a sidebar rename: 'update' | 'keep' | 'cancel' (asks when links point at it).

@@ -202,6 +202,24 @@
     <div class="diagram-zoom-viewport"><img class="diagram-zoom-img" alt="Diagram" draggable="false" /></div>
   </div>
 
+  <!-- View ▸ Graph of Linked Notes (⌥⌘G): the open folder's notes and their links, drawn on a
+       canvas (renderer.js "Graph view", layout in graph-layout.js). -->
+  <div id="graph-view" class="graph-view" role="dialog" aria-label="Graph of linked notes" tabindex="-1" hidden>
+    <div class="graph-bar">
+      <span class="graph-title">Graph</span>
+      <div class="graph-scope" role="group" aria-label="Which notes">
+        <button type="button" class="tool-btn" data-scope="all" aria-pressed="true" title="Every note in the folder">All Notes</button>
+        <button type="button" class="tool-btn" data-scope="local" aria-pressed="false" title="The open note and the notes up to two links away">This Note</button>
+      </div>
+      <label class="graph-opt" title="Show links to notes that don't exist yet"><input id="graph-unresolved" type="checkbox" /> Missing notes</label>
+      <span id="graph-stats" class="graph-stats" aria-live="polite"></span>
+      <button type="button" class="tool-btn" data-graph="fit" title="Fit to window (0)">Fit</button>
+      <button type="button" class="tool-btn" data-graph="close" title="Close (Esc)" aria-label="Close">✕</button>
+    </div>
+    <canvas id="graph-canvas" class="graph-canvas"></canvas>
+    <p id="graph-empty" class="graph-empty" hidden></p>
+  </div>
+
   <script src="../../node_modules/marked/lib/marked.umd.js"></script>
   <script src="../../node_modules/dompurify/dist/purify.min.js"></script>
   <script src="../vendor/highlight.min.js"></script>
@@ -219,6 +237,7 @@
   <script src="../vault-search.js"></script>
   <script src="scroll-map.js"></script>
   <script src="zoom-view.js"></script>
+  <script src="graph-layout.js"></script>
   <script src="export-html.js"></script>
   <script src="mermaid-render.js"></script>
   <script src="renderer.js"></script>

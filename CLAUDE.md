@@ -61,6 +61,9 @@ dark mode toggle (right).
     table by column position (`alignedColumns`: all-blank gaps, or an underline row's dash runs)
   - `scroll-map.js` – pure sync-scroll math (window.ScrollMap)
   - `zoom-view.js` – pure zoom/pan math for the diagram zoom view (window.ZoomView)
+  - `graph-layout.js` – pure force-directed layout for the graph view (`createLayout`: springs,
+    grid-bucketed repulsion, gravity; deterministic spiral start; `fixed` nodes; `neighborhood`)
+    (window.GraphLayout)
   - `data-preview.js` – pure CSV/TSV parsing and JSON pretty-print/error location (window.DataPreview)
   - `mermaid-render.js` – Mermaid: lazy-loads `../vendor/mermaid.min.js`, renders one diagram at a
     time, caches by theme + source, SVG→PNG for Copy (window.MermaidRender; DOM-dependent)
@@ -286,6 +289,11 @@ dark mode toggle (right).
 - Search Folder: `#folder-search` + `#search-results` in the sidebar ("Search Folder" in renderer.js);
   `runSearch` swaps `#file-tree` for the results while there's a query. ⇧⌘F = `menu:find` 'folder'
   → `focusFolderSearch`. Re-runs on vault updates.
+- Graph view: `#graph-view` overlay (like `#diagram-zoom`), View ▸ Graph of Linked Notes ⌥⌘G →
+  `menu:graph` → `openGraph` ("Graph view" in renderer.js). Data from `vault:graph`; canvas drawn
+  by `drawGraph` with theme CSS variables read at draw time; `graph.view` = { scale, x, y } (pan /
+  zoom), `animateGraph` ticks until alpha < 0.02 then refits once (`fitPending`). Scope and
+  "Missing notes" are kept in localStorage (`markdown-helper:graph`).
 
 ## Gotchas
 
