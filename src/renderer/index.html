@@ -75,6 +75,13 @@
           </button>
         </div>
       </div>
+      <!-- Search the folder's notes (renderer.js "Search Folder", ⇧⌘F); results replace the tree. -->
+      <div class="folder-search find-row" role="search">
+        <input id="folder-search" class="find-input" type="text" placeholder="Search notes" aria-label="Search the folder's notes" spellcheck="false" autocomplete="off" />
+        <button id="folder-search-case" class="find-btn find-opt" type="button" aria-pressed="false" title="Match Case">Aa</button>
+        <button id="folder-search-word" class="find-btn find-opt" type="button" aria-pressed="false" title="Whole Words"><u>ab</u></button>
+      </div>
+      <div id="search-results" class="search-results" aria-label="Search results" hidden></div>
       <nav id="file-tree" class="file-tree" aria-label="Markdown and text files"></nav>
     </aside>
 
@@ -209,6 +216,7 @@
   <script src="tab-list.js"></script>
   <script src="text-diff.js"></script>
   <script src="find.js"></script>
+  <script src="../vault-search.js"></script>
   <script src="scroll-map.js"></script>
   <script src="zoom-view.js"></script>
   <script src="export-html.js"></script>

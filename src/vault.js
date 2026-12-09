@@ -7,6 +7,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { fileKind } = require('./file-types');
 const { extractLinks, createResolver, resolveLink, renameMapper, rewriteForRename } = require('./link-index');
+const { searchNotes } = require('./vault-search');
 const { detectLineEnding, normalizeLineEndings, withLineEnding } = require('./text-format');
 
 const SKIP_DIRS = new Set(['node_modules']);
@@ -217,6 +218,16 @@ class Vault {
       written.push({ rel: newRel, path: file, content: out.text, count: out.count, mtimeMs });
     }
     return written;
+  }
+
+  /**
+   * Text search across the notes (see vault-search.js). `overrides`: Map of vault path → text to
+   * search instead of the disk version (open notes with unsaved changes).
+   */
+  search(query, options = {}, overrides = new Map()) {
+    const entries = [...this.notes].map(([rel, note]) => [rel, overrides.has(rel) ? overrides.get(rel) : note.text]);
+    entries.sort((a, b) => a[0].localeCompare(b[0]));
+    return searchNotes(entries, query, options);
   }
 
   /** { nodes: [{ id, note, unresolved }], edges: [{ source, target }] } for the graph view. */

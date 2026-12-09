@@ -41,6 +41,9 @@ dark mode toggle (right).
   `listFolder`, closed with the folder or window). IPC: `vault:state` ({ root, sep, files }),
   `vault:backlinks`, `vault:rename-prepare` (dialog; keeps the plan per window) and
   `vault:rename-apply` (`renamePlan` / `applyRename`, built on link-index's `rewriteForRename`).
+- `src/vault-search.js` – UMD (`window.VaultSearch`): `searchNotes(entries, query, opts)`, built on
+  renderer/find.js's `findMatches`; used by `Vault.search` (IPC `vault:search`, which takes the
+  unsaved text of open notes as overrides).
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
   files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
   open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.
@@ -280,6 +283,9 @@ dark mode toggle (right).
   `openFile` + `goToLine` (uses `measureLineTops`). Sidebar rename: `askRename` → 
   `vaultPrepareRename` → `renameEntry` → `updateLinksAfterRename` (dirty open notes rewritten in
   their tab with `rewriteForRename`; main skips them on disk; clean open notes adopt main's text).
+- Search Folder: `#folder-search` + `#search-results` in the sidebar ("Search Folder" in renderer.js);
+  `runSearch` swaps `#file-tree` for the results while there's a query. ⇧⌘F = `menu:find` 'folder'
+  → `focusFolderSearch`. Re-runs on vault updates.
 
 ## Gotchas
 

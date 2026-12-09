@@ -332,6 +332,22 @@ ipcMain.handle('vault:rename-apply', async (event, { skip = [] } = {}) => {
   return vault.applyRename(plan, skipRels);
 });
 
+// Search the folder's notes: { query, matchCase, wholeWord, unsaved: [[path, text]] } (open notes
+// with unsaved changes are searched as they are in the editor). See vault-search.js for the result;
+// each file also gets its absolute `abs`.
+ipcMain.handle('vault:search', async (event, { query, matchCase, wholeWord, unsaved = [] } = {}) => {
+  const vault = await senderVault(event);
+  if (!vault || typeof query !== 'string') return null;
+  const overrides = new Map();
+  for (const [p, text] of Array.isArray(unsaved) ? unsaved : []) {
+    const rel = typeof p === 'string' && typeof text === 'string' ? vault.rel(p) : null;
+    if (rel && vault.notes.has(rel)) overrides.set(rel, text);
+  }
+  const result = vault.search(query, { matchCase: !!matchCase, wholeWord: !!wholeWord }, overrides);
+  result.files = result.files.map((f) => ({ ...f, abs: vault.abs(f.path) }));
+  return result;
+});
+
 // Notes linking to filePath (absolute): [{ from, path, count, mentions: [{ line, context }] }].
 ipcMain.handle('vault:backlinks', async (event, filePath) => {
   const vault = await senderVault(event);
@@ -1003,6 +1019,8 @@ function buildMenu() {
             { label: 'Find and Replace…', accelerator: 'Alt+CmdOrCtrl+F', click: () => sendFind('replace') },
             { label: 'Find Next', accelerator: 'CmdOrCtrl+G', click: () => sendFind('next') },
             { label: 'Find Previous', accelerator: 'Shift+CmdOrCtrl+G', click: () => sendFind('previous') },
+            { type: 'separator' },
+            { label: 'Search Folder…', accelerator: 'Shift+CmdOrCtrl+F', click: () => sendFind('folder') },
           ],
         },
       ],
