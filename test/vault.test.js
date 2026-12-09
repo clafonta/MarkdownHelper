@@ -97,7 +97,7 @@ test('renamePlan / applyRename rewrite links on disk, keeping line endings and s
     assert.equal(written[0].content, 'See [[Roadmap]] and [p](Projects/Roadmap.md).\nBye\n');
 
     // A folder rename: the moved note's relative link is fixed too.
-    assert.ok(await waitFor(() => vault.files.has('Projects/Roadmap.md')), 'first rename noticed');
+    assert.ok(await waitFor(() => vault.notes.has('Projects/Roadmap.md') && !vault.notes.has('Projects/Plan.md')), 'first rename noticed');
     const plan2 = vault.renamePlan('Projects', 'Work/Projects');
     await fs.mkdir(path.join(root, 'Work'));
     await fs.rename(path.join(root, 'Projects'), path.join(root, 'Work/Projects'));
