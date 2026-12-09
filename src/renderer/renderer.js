@@ -3317,6 +3317,7 @@ ${base}<title>${escapeHtml(title)}</title>
       case 'view': return applyView(arg, true);
       case 'vault-changed': return vaultChanged();
       case 'find':
+        if (arg === 'folder') return focusFolderSearch();
         if (arg === 'open' || arg === 'replace') return openFind(arg === 'replace');
         return findNext(arg === 'previous');
       case 'request-close':
@@ -3582,6 +3583,123 @@ ${base}<title>${escapeHtml(title)}</title>
   }
 
   onVaultUpdate.push(refreshBacklinks);
+
+  // ---------- Search Folder (⇧⌘F, the field at the top of the sidebar) ----------
+  // Searches every note in the folder (main's index: vault:search, see vault-search.js); open
+  // notes with unsaved changes are searched as they are in the editor. While there's a query the
+  // results replace the file tree; Esc (or emptying the field) brings the tree back. Clicking a
+  // line opens the note with that match selected.
+  const searchInput = document.getElementById('folder-search');
+  const searchCase = document.getElementById('folder-search-case');
+  const searchWord = document.getElementById('folder-search-word');
+  const searchResults = document.getElementById('search-results');
+  let searchTimer = null;
+  let searchSeq = 0;
+
+  async function focusFolderSearch() {
+    if (!folder) await openFolder();
+    if (!folder) return;
+    searchInput.focus();
+    searchInput.select();
+  }
+
+  function scheduleSearch(delay = 150) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, delay);
+  }
+
+  async function runSearch() {
+    const query = searchInput.value;
+    const active = !!(folder && query.trim());
+    searchResults.hidden = !active;
+    fileTree.hidden = active;
+    if (!active) { searchResults.replaceChildren(); return; }
+    const seq = ++searchSeq;
+    const unsaved = tabs.filter((t) => t.dirty && t.filePath).map((t) => [t.filePath, textOf(t)]);
+    let result = null;
+    try {
+      result = await bridge.vaultSearch({ query, matchCase: isPressed(searchCase), wholeWord: isPressed(searchWord), unsaved });
+    } catch (err) {
+      console.error('Search failed:', err);
+    }
+    if (seq !== searchSeq || !result) return;
+    const summary = make('div', 'search-summary', result.totalFiles
+      ? `${result.totalMatches} match${result.totalMatches === 1 ? '' : 'es'} in ${result.totalFiles} note${result.totalFiles === 1 ? '' : 's'}${result.truncated ? ` (first ${result.files.length} shown)` : ''}`
+      : 'No matches');
+    const list = document.createElement('ul');
+    for (const file of result.files) {
+      const li = document.createElement('li');
+      const head = make('button', 'search-file');
+      head.type = 'button';
+      head.dataset.path = file.abs;
+      const slash = file.path.lastIndexOf('/');
+      head.append(make('span', 'search-name', file.path.slice(slash + 1)));
+      if (slash > 0) head.append(make('span', 'search-dir', file.path.slice(0, slash)));
+      if (file.count) head.append(make('span', 'search-count', String(file.count)));
+      head.title = file.path;
+      const lines = document.createElement('ul');
+      for (const hit of file.lines) {
+        const btn = make('button', 'search-line');
+        btn.type = 'button';
+        btn.dataset.path = file.abs;
+        btn.dataset.start = String(hit.start);
+        btn.dataset.end = String(hit.end);
+        btn.dataset.line = String(hit.line);
+        let at = 0;
+        for (const [from, to] of hit.ranges) {
+          btn.append(hit.text.slice(at, from), make('mark', '', hit.text.slice(from, to)));
+          at = to;
+        }
+        btn.append(hit.text.slice(at));
+        btn.title = `${file.path}, line ${hit.line + 1}`;
+        const row = document.createElement('li');
+        row.append(btn);
+        lines.append(row);
+      }
+      li.append(head, lines);
+      list.append(li);
+    }
+    searchResults.replaceChildren(summary, list);
+  }
+
+  const isPressed = (btn) => btn.getAttribute('aria-pressed') === 'true';
+  for (const btn of [searchCase, searchWord]) {
+    btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus in the field
+    btn.addEventListener('click', () => {
+      btn.setAttribute('aria-pressed', String(!isPressed(btn)));
+      scheduleSearch(0);
+    });
+  }
+  searchInput.addEventListener('input', () => scheduleSearch());
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      searchInput.value = '';
+      runSearch();
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      searchResults.querySelector('.search-line, .search-file')?.focus();
+    }
+  });
+  searchResults.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const all = [...searchResults.querySelectorAll('button')];
+    const i = all.indexOf(document.activeElement);
+    if (e.key === 'ArrowUp' && i <= 0) { searchInput.focus(); return; }
+    all[Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))]?.focus();
+  });
+  searchResults.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-path]');
+    if (!btn) return;
+    await openFile(btn.dataset.path);
+    if (doc.filePath !== btn.dataset.path || btn.dataset.start == null) return;
+    goToLine(Number(btn.dataset.line));
+    const start = Number(btn.dataset.start);
+    const end = Number(btn.dataset.end);
+    if (editor.value.length >= end) editor.setSelectionRange(start, end);
+  });
+  onVaultUpdate.push(() => { if (folder && searchInput.value.trim()) scheduleSearch(); else if (!folder) runSearch(); });
 
   let vaultTimer = null;
   function vaultChanged() {

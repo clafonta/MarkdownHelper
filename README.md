@@ -127,6 +127,15 @@ as is:
 - Links inside code, and in front matter, are ignored. Editing a link's text in the preview
   keeps the link and makes the new text its alias.
 
+### Search Folder
+
+**Shift+Cmd+F** (Edit ▸ Find ▸ Search Folder…, or the field at the top of the sidebar) searches
+every note in the open folder. Results replace the file list, grouped by note (notes whose name
+matches come first), with each matching line. **Aa** matches case, **ab** only whole words.
+Click a line, or arrow down to it and press Enter, to open the note with the match selected. Notes
+open with unsaved changes are searched as they are in the editor. **Esc** clears the search and
+brings the file list back. Results update when files change on disk.
+
 ### Command line
 
 `scripts/mdh` opens files and folders from the terminal. Install it without admin rights:
