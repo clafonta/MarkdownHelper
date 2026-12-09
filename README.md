@@ -149,6 +149,22 @@ Click a line, or arrow down to it and press Enter, to open the note with the mat
 open with unsaved changes are searched as they are in the editor. **Esc** clears the search and
 brings the file list back. Results update when files change on disk.
 
+### Git sync
+
+When the open folder is in a Git repository, the bottom of the sidebar shows its branch, how many
+files changed, and commits not yet pushed (↑) or pulled (↓). **Sync** (or File ▸ Sync Folder with
+Git, **Ctrl+Cmd+S**) commits the folder's changes, pulls (rebasing your commits on top) and pushes.
+It uses the Git installed on your Mac (`xcode-select --install` if you don't have it) and your
+existing credentials (SSH keys or the macOS keychain); it never asks for a password.
+
+- Only the open folder's files are committed, even when it's part of a bigger repository.
+- Notes with unsaved changes aren't included; you're asked before syncing without them.
+- The first Sync of a new branch pushes it to `origin` and sets it as the upstream. Without a
+  remote, Sync only commits.
+- If a pull conflicts (the same lines changed here and on the remote), it's undone: your commit
+  stays local, nothing is lost, and the conflicting files are listed so you can merge them in a
+  Git client or the terminal.
+
 ### Command line
 
 `scripts/mdh` opens files and folders from the terminal. Install it without admin rights:

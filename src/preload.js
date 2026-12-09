@@ -82,6 +82,7 @@ contextBridge.exposeInMainWorld('markdownHelper', {
       'menu:export-pdf-landscape': 'export-pdf-landscape',
       'menu:print': 'print',
       'menu:graph': 'graph',
+      'menu:git-sync': 'git-sync',
       'menu:close-tab': 'close-tab',
       'menu:next-tab': 'next-tab',
       'menu:previous-tab': 'previous-tab',
@@ -104,6 +105,9 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   vaultState: () => ipcRenderer.invoke('vault:state'),
   // [{ from, path, count, mentions: [{ line, context }] }] for the notes linking to filePath.
   vaultBacklinks: (filePath) => ipcRenderer.invoke('vault:backlinks', filePath),
+  // Git (git-sync.js): status of the open folder, and commit + pull + push (unsaved: count, asks first).
+  gitStatus: () => ipcRenderer.invoke('git:status'),
+  gitSync: (unsaved) => ipcRenderer.invoke('git:sync', { unsaved }),
   // { nodes: [{ id, note, unresolved }], edges: [{ source, target }] } (vault-relative ids).
   vaultGraph: () => ipcRenderer.invoke('vault:graph'),
   // Search the folder's notes (vault-search.js); unsaved: [[path, text]] of open notes with changes.

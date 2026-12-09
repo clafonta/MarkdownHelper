@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { scanFolder } = require('./folder-scan');
 const { Vault } = require('./vault');
+const { createGitSync } = require('./git-sync');
 const { DIALOG_FILTERS, extensionOf, isSupported } = require('./file-types');
 const { detectLineEnding, normalizeLineEndings, withLineEnding } = require('./text-format');
 
@@ -353,6 +354,68 @@ ipcMain.handle('vault:search', async (event, { query, matchCase, wholeWord, unsa
 ipcMain.handle('vault:graph', async (event) => {
   const vault = await senderVault(event);
   return vault ? vault.graph() : null;
+});
+
+// ---------- Git sync for the open folder (see git-sync.js) ----------
+const gitSync = createGitSync();
+const syncing = new WeakSet(); // windows with a sync running
+
+// { repo: false } or { repo, branch, ahead, behind, changed (count), conflicts (count), remote, upstream }.
+ipcMain.handle('git:status', async (event) => {
+  const vault = await senderVault(event);
+  if (!vault) return { repo: false };
+  const st = await gitSync.status(vault.root);
+  if (!st.repo) return { repo: false, missingGit: !!st.missingGit };
+  return {
+    repo: true,
+    branch: st.branch,
+    upstream: st.upstream && !st.upstreamGone ? st.upstream : null,
+    ahead: st.ahead,
+    behind: st.behind,
+    changed: st.changed.length,
+    conflicts: st.conflicts.length,
+    remote: st.remote,
+    syncing: syncing.has(BrowserWindow.fromWebContents(event.sender)),
+  };
+});
+
+// Commit the folder, pull (rebase) and push. unsaved: how many of the folder's notes have unsaved
+// changes (they're not included: asks first). Problems are shown in a dialog here. → result | null (cancelled)
+ipcMain.handle('git:sync', async (event, { unsaved = 0 } = {}) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const vault = await senderVault(event);
+  if (!vault || syncing.has(win)) return null;
+  if (unsaved > 0) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Sync Anyway', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: `${unsaved} note${unsaved === 1 ? ' has' : 's have'} unsaved changes.`,
+      detail: 'Unsaved changes aren’t included in the sync. Save them first to include them.',
+    });
+    if (response !== 0) return null;
+  }
+  syncing.add(win);
+  let result;
+  try {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`; // local time
+    result = await gitSync.sync(vault.root, { message: `Update notes ${when}` });
+  } finally {
+    syncing.delete(win);
+  }
+  if (!result.ok && !win.isDestroyed()) {
+    const list = (result.conflicts || []).slice(0, 10).map((p) => `• ${p}`).join('\n');
+    await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['OK'],
+      message: 'Couldn’t sync the folder.',
+      detail: [result.error, list].filter(Boolean).join('\n\n'),
+    });
+  }
+  return result;
 });
 
 // Notes linking to filePath (absolute): [{ from, path, count, mentions: [{ line, context }] }].
@@ -992,6 +1055,8 @@ function buildMenu() {
         },
         { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: () => sendIfOpen('menu:print') },
         { label: 'Reload from Disk', accelerator: 'CmdOrCtrl+R', click: () => sendIfOpen('menu:reload') },
+        // Commit, pull and push the open folder (renderer.js "Git sync").
+        { label: 'Sync Folder with Git', accelerator: 'Ctrl+CmdOrCtrl+S', click: () => sendIfOpen('menu:git-sync') },
         { type: 'separator' },
         // Tabs (renderer.js "Tabs"): closing the last tab closes the window.
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => sendIfOpen('menu:close-tab') },

@@ -83,6 +83,12 @@
       </div>
       <div id="search-results" class="search-results" aria-label="Search results" hidden></div>
       <nav id="file-tree" class="file-tree" aria-label="Markdown and text files"></nav>
+      <!-- The folder is in a Git repository: status + Sync (renderer.js "Git sync"). -->
+      <div id="git-bar" class="git-bar" hidden>
+        <svg class="git-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/></svg>
+        <span id="git-status" class="git-status" aria-live="polite"></span>
+        <button id="git-sync" class="tool-btn git-sync" type="button" title="Commit this folder's changes, pull and push (⌃⌘S)">Sync</button>
+      </div>
     </aside>
 
     <div class="doc-area">
