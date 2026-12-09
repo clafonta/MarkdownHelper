@@ -3306,6 +3306,7 @@ ${base}<title>${escapeHtml(title)}</title>
       case 'export-pdf-landscape': return exportPdf(true);
       case 'print': return printDoc();
       case 'graph': return openGraph();
+      case 'git-sync': return runGitSync();
       case 'close-tab': return closeTab();
       case 'next-tab': return showTab(1);
       case 'previous-tab': return showTab(-1);
@@ -4013,6 +4014,64 @@ ${base}<title>${escapeHtml(title)}</title>
     if (graphView.hidden) return;
     if (!folder) closeGraph(); else loadGraph();
   });
+
+  // ---------- Git sync (bottom of the sidebar, File ▸ Sync Folder with Git ⌃⌘S) ----------
+  // Shown when the open folder is in a Git repository: the branch, how many files changed, and
+  // commits not yet pushed (↑) or pulled (↓). Sync commits the folder, pulls and pushes (main:
+  // git-sync.js); problems (no git, conflicts, no network) come up as a dialog from main.
+  const gitBar = document.getElementById('git-bar');
+  const gitStatusEl = document.getElementById('git-status');
+  const gitSyncBtn = document.getElementById('git-sync');
+  let gitBusy = false;
+  let gitSeq = 0;
+
+  async function refreshGitStatus() {
+    if (!folder || !bridge.gitStatus) { gitBar.hidden = true; return; }
+    const seq = ++gitSeq;
+    let st = null;
+    try { st = await bridge.gitStatus(); } catch (err) { console.error('Git status failed:', err); }
+    if (seq !== gitSeq) return;
+    gitBar.hidden = !st?.repo;
+    if (!st?.repo || gitBusy) return;
+    const parts = [st.branch || 'detached'];
+    parts.push(st.changed ? `${st.changed} changed` : 'no changes');
+    if (st.ahead) parts.push(`↑${st.ahead}`);
+    if (st.behind) parts.push(`↓${st.behind}`);
+    if (!st.remote) parts.push('no remote');
+    gitStatusEl.textContent = st.conflicts ? `${st.conflicts} conflict${st.conflicts === 1 ? '' : 's'}` : parts.join(' · ');
+    gitStatusEl.classList.toggle('is-problem', !!st.conflicts);
+    gitStatusEl.title = st.upstream ? `${st.branch} → ${st.upstream}` : (st.remote ? `${st.branch} (not pushed yet)` : 'This repository has no remote: Sync only commits.');
+  }
+
+  async function runGitSync() {
+    if (!folder || gitBusy || !bridge.gitSync) return;
+    const unsaved = tabs.filter((t) => t.dirty && vaultPathOf(t.filePath)).length;
+    gitBusy = true;
+    gitSyncBtn.disabled = true;
+    gitStatusEl.textContent = 'Syncing…';
+    gitStatusEl.classList.remove('is-problem');
+    let result = null;
+    try {
+      result = await bridge.gitSync(unsaved);
+    } catch (err) {
+      reportError('sync the folder', err);
+    } finally {
+      gitBusy = false;
+      gitSyncBtn.disabled = false;
+    }
+    await refreshGitStatus();
+    if (result?.ok) {
+      const did = [result.committed && 'committed', result.pulled && 'pulled', result.pushed && 'pushed'].filter(Boolean);
+      gitStatusEl.textContent = did.length ? `Synced: ${did.join(', ')}` : 'Already in sync';
+      setTimeout(refreshGitStatus, 4000);
+      refreshFolder();
+      if (doc.filePath && !doc.dirty) checkDisk(); // pulled changes to the open note
+    }
+  }
+
+  gitSyncBtn.addEventListener('click', runGitSync);
+  onVaultUpdate.push(refreshGitStatus);
+  window.addEventListener('focus', () => { if (folder) refreshGitStatus(); });
 
   let vaultTimer = null;
   function vaultChanged() {

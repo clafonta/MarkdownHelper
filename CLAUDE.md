@@ -44,6 +44,11 @@ dark mode toggle (right).
 - `src/vault-search.js` – UMD (`window.VaultSearch`): `searchNotes(entries, query, opts)`, built on
   renderer/find.js's `findMatches`; used by `Vault.search` (IPC `vault:search`, which takes the
   unsaved text of open notes as overrides).
+- `src/git-sync.js` – main only: `createGitSync(runner)` → `status(root)` / `sync(root, { message })`
+  (commit folder pathspec `.` → `pull --rebase` → push, `push -u origin <branch>` the first time;
+  a conflicting pull is `rebase --abort`ed and reported). Runs `git` via `execFile` with
+  `GIT_TERMINAL_PROMPT=0` and Homebrew/CLT dirs added to PATH; `parseStatus` reads porcelain v2.
+  IPC `git:status`, `git:sync` (asks about unsaved notes, shows failures as a dialog).
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
   files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
   open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.
@@ -294,6 +299,9 @@ dark mode toggle (right).
   by `drawGraph` with theme CSS variables read at draw time; `graph.view` = { scale, x, y } (pan /
   zoom), `animateGraph` ticks until alpha < 0.02 then refits once (`fitPending`). Scope and
   "Missing notes" are kept in localStorage (`markdown-helper:graph`).
+- Git sync: `#git-bar` at the bottom of the sidebar ("Git sync" in renderer.js), `refreshGitStatus`
+  on every vault update and window focus; Sync button / File ▸ Sync Folder with Git ⌃⌘S →
+  `menu:git-sync` → `runGitSync`. Tests in test/git-sync.test.js run real git against temp repos.
 
 ## Gotchas
 

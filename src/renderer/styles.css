@@ -1202,3 +1202,20 @@ body {
 .graph-canvas.is-panning { cursor: grabbing; }
 .graph-canvas.on-node { cursor: pointer; }
 .graph-empty { position: absolute; inset: 50% 0 auto; text-align: center; color: var(--text-muted); }
+
+/* ---------- Git sync (bottom of the sidebar) ---------- */
+.git-bar[hidden] { display: none; }
+.git-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.git-icon { flex: 0 0 auto; }
+.git-status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-status.is-problem { color: var(--danger-text); }
+.git-sync { flex: 0 0 auto; height: 24px; padding: 0 10px; font-size: 12px; }
