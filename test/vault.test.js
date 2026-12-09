@@ -75,3 +75,38 @@ test('follows changes on disk: edits, new files, deletions, renamed folders', as
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('renamePlan / applyRename rewrite links on disk, keeping line endings and skipping open notes', async () => {
+  const root = await makeVault({
+    'Home.md': 'See [[Plan]] and [p](Projects/Plan.md).\r\nBye\r\n',
+    'Projects/Plan.md': '# Plan\n[home](../Home.md)\n',
+    'Other.md': '[[Plan#Goals|goals]]',
+    'Open.md': '[[Plan]]',
+  });
+  const vault = new Vault(root);
+  await vault.ready;
+  try {
+    const plan = vault.renamePlan('Projects/Plan.md', 'Projects/Roadmap.md');
+    assert.deepEqual(plan.affected.map((a) => [a.rel, a.count]), [['Home.md', 2], ['Open.md', 1], ['Other.md', 1]]);
+    await fs.rename(path.join(root, 'Projects/Plan.md'), path.join(root, 'Projects/Roadmap.md'));
+    const written = await vault.applyRename(plan, new Set(['Open.md']));
+    assert.deepEqual(written.map((w) => w.rel), ['Home.md', 'Other.md']);
+    assert.equal(await fs.readFile(path.join(root, 'Home.md'), 'utf8'), 'See [[Roadmap]] and [p](Projects/Roadmap.md).\r\nBye\r\n');
+    assert.equal(await fs.readFile(path.join(root, 'Other.md'), 'utf8'), '[[Roadmap#Goals|goals]]');
+    assert.equal(await fs.readFile(path.join(root, 'Open.md'), 'utf8'), '[[Plan]]'); // skipped
+    assert.equal(written[0].content, 'See [[Roadmap]] and [p](Projects/Roadmap.md).\nBye\n');
+
+    // A folder rename: the moved note's relative link is fixed too.
+    assert.ok(await waitFor(() => vault.files.has('Projects/Roadmap.md')), 'first rename noticed');
+    const plan2 = vault.renamePlan('Projects', 'Work/Projects');
+    await fs.mkdir(path.join(root, 'Work'));
+    await fs.rename(path.join(root, 'Projects'), path.join(root, 'Work/Projects'));
+    const written2 = await vault.applyRename(plan2);
+    assert.ok(written2.some((w) => w.rel === 'Work/Projects/Roadmap.md'));
+    assert.equal(await fs.readFile(path.join(root, 'Work/Projects/Roadmap.md'), 'utf8'), '# Plan\n[home](../../Home.md)\n');
+    assert.match(await fs.readFile(path.join(root, 'Home.md'), 'utf8'), /\[p\]\(Work\/Projects\/Roadmap\.md\)/);
+  } finally {
+    vault.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { fileKind } = require('./file-types');
-const { extractLinks, createResolver, resolveLink } = require('./link-index');
+const { extractLinks, createResolver, resolveLink, renameMapper, rewriteForRename } = require('./link-index');
+const { detectLineEnding, normalizeLineEndings, withLineEnding } = require('./text-format');
 
 const SKIP_DIRS = new Set(['node_modules']);
 const MAX_FILES = 20000;
@@ -173,6 +174,49 @@ class Vault {
     if (!note) return [];
     const resolver = this.resolver();
     return note.links.map((l) => ({ kind: l.kind, target: l.target, heading: l.heading, line: l.line, resolved: resolveLink(l, resolver, rel) }));
+  }
+
+  /**
+   * Before renaming `fromRel` (a file or folder) to `toRel`: which notes have links that would
+   * need rewriting. { from, to, oldFiles, affected: [{ rel, newRel, count }] }; pass it to
+   * applyRename() once the rename is done.
+   */
+  renamePlan(fromRel, toRel) {
+    const move = renameMapper(fromRel, toRel);
+    const oldFiles = [...this.files].sort();
+    const oldR = this.resolver();
+    const newR = createResolver(oldFiles.map(move));
+    const affected = [];
+    for (const [rel, note] of this.notes) {
+      const { count } = rewriteForRename(note.text, rel, move(rel), oldR, newR, move);
+      if (count) affected.push({ rel, newRel: move(rel), count });
+    }
+    return { from: fromRel, to: toRel, oldFiles, affected: affected.sort((a, b) => a.rel.localeCompare(b.rel)) };
+  }
+
+  /**
+   * After the rename: rewrites the links in the plan's notes on disk (re-read first, line endings
+   * kept), except those in `skip` (new vault paths: notes open with unsaved changes, which the
+   * renderer updates itself). Returns [{ rel, path, content, count, mtimeMs }] for what it wrote.
+   */
+  async applyRename(plan, skip = new Set()) {
+    const move = renameMapper(plan.from, plan.to);
+    const oldR = createResolver(plan.oldFiles);
+    const newR = createResolver(plan.oldFiles.map(move));
+    const written = [];
+    for (const { rel, newRel } of plan.affected) {
+      if (skip.has(newRel)) continue;
+      const file = this.abs(newRel);
+      let raw;
+      try { raw = await fsp.readFile(file, 'utf8'); } catch { continue; }
+      const out = rewriteForRename(normalizeLineEndings(raw), rel, newRel, oldR, newR, move);
+      if (!out.count) continue;
+      await fsp.writeFile(file, withLineEnding(out.text, detectLineEnding(raw)), 'utf8');
+      const { mtimeMs } = await fsp.stat(file);
+      this.notes.set(newRel, { text: out.text, links: extractLinks(out.text) });
+      written.push({ rel: newRel, path: file, content: out.text, count: out.count, mtimeMs });
+    }
+    return written;
   }
 
   /** { nodes: [{ id, note, unresolved }], edges: [{ source, target }] } for the graph view. */

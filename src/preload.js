@@ -103,4 +103,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   vaultState: () => ipcRenderer.invoke('vault:state'),
   // [{ from, path, count, mentions: [{ line, context }] }] for the notes linking to filePath.
   vaultBacklinks: (filePath) => ipcRenderer.invoke('vault:backlinks', filePath),
+  // Before a sidebar rename: 'update' | 'keep' | 'cancel' (asks when links point at it).
+  vaultPrepareRename: (target, name) => ipcRenderer.invoke('vault:rename-prepare', { target, name }),
+  // After it: rewrites the links on disk; skip = open notes with unsaved changes. → [{ path, content, count, mtimeMs }]
+  vaultApplyRename: (skip) => ipcRenderer.invoke('vault:rename-apply', { skip }),
 });
