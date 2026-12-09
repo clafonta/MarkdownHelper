@@ -288,6 +288,50 @@ ipcMain.handle('vault:state', async (event) => {
   return { root: vault.root, sep: path.sep, files: [...vault.files].sort(), truncated: vault.truncated };
 });
 
+// Renaming in the sidebar with links pointing at the file (or into the folder): asks whether to
+// update them. Returns 'update' | 'keep' (rename, leave links) | 'cancel' (don't rename). With
+// 'update', the plan is kept for vault:rename-apply, called once entry:rename has succeeded.
+const renamePlans = new WeakMap();
+ipcMain.handle('vault:rename-prepare', async (event, { target, name }) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  renamePlans.delete(win);
+  const vault = await senderVault(event);
+  const from = inOpenFolder(event, target);
+  const to = path.join(path.dirname(from), checkName(name));
+  const fromRel = vault?.rel(from);
+  const toRel = vault?.rel(to);
+  if (!fromRel || !toRel || fromRel === toRel) return 'keep';
+  const plan = vault.renamePlan(fromRel, toRel);
+  if (!plan.affected.length) return 'keep';
+  const links = plan.affected.reduce((n, a) => n + a.count, 0);
+  const notes = plan.affected.length;
+  const shown = plan.affected.slice(0, 8).map((a) => `• ${a.rel}`).join('\n') + (notes > 8 ? `\n… and ${notes - 8} more` : '');
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Update Links', "Don't Update", 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    message: `Update ${links} link${links === 1 ? '' : 's'} in ${notes} note${notes === 1 ? '' : 's'}?`,
+    detail: `These notes link to “${path.basename(from)}”:\n${shown}`,
+  });
+  if (response === 2) return 'cancel';
+  if (response === 1) return 'keep';
+  renamePlans.set(win, plan);
+  return 'update';
+});
+
+// skip: absolute paths (after the rename) of notes open with unsaved changes, left to the renderer.
+// Returns [{ path, content, count, mtimeMs }] for each note rewritten on disk.
+ipcMain.handle('vault:rename-apply', async (event, { skip = [] } = {}) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const plan = renamePlans.get(win);
+  renamePlans.delete(win);
+  const vault = await senderVault(event);
+  if (!plan || !vault) return [];
+  const skipRels = new Set((Array.isArray(skip) ? skip : []).map((p) => vault.rel(p)).filter(Boolean));
+  return vault.applyRename(plan, skipRels);
+});
+
 // Notes linking to filePath (absolute): [{ from, path, count, mentions: [{ line, context }] }].
 ipcMain.handle('vault:backlinks', async (event, filePath) => {
   const vault = await senderVault(event);

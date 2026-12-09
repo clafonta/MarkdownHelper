@@ -39,7 +39,8 @@ dark mode toggle (right).
   memory, `fs.watch(recursive)` → debounced `onChange(paths)` → `vault:changed` to the window.
   `backlinks(rel)`, `outgoing(rel)`, `graph()`. One per window (`vaults` in main.js, opened by
   `listFolder`, closed with the folder or window). IPC: `vault:state` ({ root, sep, files }),
-  `vault:backlinks`.
+  `vault:backlinks`, `vault:rename-prepare` (dialog; keeps the plan per window) and
+  `vault:rename-apply` (`renamePlan` / `applyRename`, built on link-index's `rewriteForRename`).
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
   files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
   open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.
@@ -274,6 +275,11 @@ dark mode toggle (right).
   of `vault:state` + a resolver; refreshed by `loadVault` on open and on `vault-changed`, which
   also refreshes the sidebar). html-to-markdown's `link()` writes them back as `[[…]]`. Cmd+click
   → `followWikilink` (missing → `confirmCreateNote` → `entry:create`) / `followFileLink`.
+- Backlinks: `#backlinks` (in `.pane-preview`, after `#preview`, so Copy never sees it) filled by
+  `refreshBacklinks` (on `activateTab` and every `loadVault`, via `onVaultUpdate`); clicks →
+  `openFile` + `goToLine` (uses `measureLineTops`). Sidebar rename: `askRename` → 
+  `vaultPrepareRename` → `renameEntry` → `updateLinksAfterRename` (dirty open notes rewritten in
+  their tab with `rewriteForRename`; main skips them on disk; clean open notes adopt main's text).
 
 ## Gotchas
 

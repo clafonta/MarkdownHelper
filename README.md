@@ -117,6 +117,13 @@ as is:
 - Ordinary Markdown links to other files (`[text](other.md#Heading)`) open with Cmd+click too.
 - The folder is watched: when another program (Git, another editor, an AI agent …) adds, changes,
   renames or deletes files, the sidebar and the links update by themselves.
+- **Linked mentions** (under the preview) lists the other notes that link to the open note, with
+  each line that does. Click a note to open it, or a line to open the note at that line. Click
+  the heading to show or hide the list (remembered).
+- **Renaming** a note or folder in the sidebar offers to update the links pointing at it
+  (**Update Links** / **Don't Update** / **Cancel**). Wikilinks get the shortest name that still
+  finds the note, Markdown links a new relative path; headings and aliases are kept. Notes open
+  with unsaved changes are updated in their tab and stay unsaved; the rest are saved on disk.
 - Links inside code, and in front matter, are ignored. Editing a link's text in the preview
   keeps the link and makes the new text its alias.
 

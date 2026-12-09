@@ -1103,3 +1103,49 @@ body {
 }
 .table-picker-size .table-picker-note { color: var(--text-muted); }
 .diagram-actions .tool-btn.is-done { color: var(--accent); border-color: var(--accent); }
+
+/* ---------- Backlinks (under the preview) ---------- */
+.backlinks[hidden], .backlinks-list[hidden] { display: none; }
+.backlinks {
+  flex: 0 0 auto;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 13px;
+}
+.backlinks-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.backlinks-count { margin-left: auto; font-weight: 400; color: var(--text-muted); font-size: 12px; }
+.backlinks-chevron { color: var(--text-muted); transition: transform 0.12s; }
+.backlinks-toggle[aria-expanded="true"] .backlinks-chevron { transform: rotate(90deg); }
+.backlinks-list { list-style: none; margin: 0; padding: 0 16px 12px; overflow: auto; }
+.backlinks-list ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 12px; border-left: 2px solid var(--border); }
+.backlinks-list button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.backlinks-list button:hover { background: var(--btn-hover); }
+.backlink-note { padding: 4px 6px; color: var(--accent) !important; font-weight: 600; }
+.backlink-line { padding: 2px 6px; color: var(--text-muted) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.backlinks-empty { padding: 4px 6px; color: var(--text-muted); }

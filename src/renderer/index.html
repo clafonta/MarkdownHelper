@@ -152,6 +152,15 @@
         <!-- .html documents: rendered like a browser would, but sandboxed (no scripts, forms or popups). -->
         <iframe id="preview-frame" class="preview-frame" sandbox="allow-same-origin" title="HTML preview" hidden></iframe>
         <div id="preview-none" class="preview-none" hidden></div>
+        <!-- Notes linking to this one (renderer.js "Backlinks"), outside #preview: Copy reads its DOM. -->
+        <aside id="backlinks" class="backlinks" aria-label="Linked mentions" hidden>
+          <button id="backlinks-toggle" class="backlinks-toggle" type="button" aria-expanded="false" aria-controls="backlinks-list">
+            <svg class="backlinks-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            <span class="backlinks-title">Linked mentions</span>
+            <span id="backlinks-count" class="backlinks-count"></span>
+          </button>
+          <ul id="backlinks-list" class="backlinks-list" hidden></ul>
+        </aside>
       </section>
     </div>
     </div>

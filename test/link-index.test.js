@@ -129,3 +129,61 @@ test('linkFor: the name alone when it is unique, else the path without .md', () 
   assert.equal(r.linkFor('images/pic.png'), 'pic.png');
   for (const f of FILES) assert.equal(r.resolve(r.linkFor(f, 'Home.md'), 'Home.md'), f);
 });
+
+const { renameMapper, relativePath, rewriteForRename } = require('../src/link-index.js');
+
+function renamed(files, from, to) {
+  const move = renameMapper(from, to);
+  return { move, oldR: createResolver(files), newR: createResolver(files.map(move)) };
+}
+
+test('relativePath and renameMapper', () => {
+  assert.equal(relativePath('a/b', 'a/c/d.md'), '../c/d.md');
+  assert.equal(relativePath('', 'x/y.md'), 'x/y.md');
+  assert.equal(relativePath('a', 'a/y.md'), 'y.md');
+  const move = renameMapper('Projects', 'Work');
+  assert.equal(move('Projects/Plan.md'), 'Work/Plan.md');
+  assert.equal(move('ProjectsX/a.md'), 'ProjectsX/a.md');
+});
+
+test('rewriteForRename: wikilinks follow a renamed note, keeping heading, alias and !', () => {
+  const files = ['Home.md', 'Projects/Plan.md', 'pic.png'];
+  const { move, oldR, newR } = renamed(files, 'Projects/Plan.md', 'Projects/Roadmap.md');
+  const text = 'See [[Plan]], [[Plan#Goals|goals]], ![[Plan]], [[Home]] and `[[Plan]]`.';
+  const out = rewriteForRename(text, 'Home.md', 'Home.md', oldR, newR, move);
+  assert.equal(out.text, 'See [[Roadmap]], [[Roadmap#Goals|goals]], ![[Roadmap]], [[Home]] and `[[Plan]]`.');
+  assert.equal(out.count, 3);
+});
+
+test('rewriteForRename: a name that becomes ambiguous gets a path', () => {
+  const files = ['Home.md', 'a/Plan.md', 'b/Draft.md'];
+  const { move, oldR, newR } = renamed(files, 'b/Draft.md', 'b/Plan.md');
+  // [[Draft]] → b/Plan.md, but "Plan" alone would resolve to a/Plan.md from Home.md (same depth, a < b)
+  const out = rewriteForRename('[[Draft]] and [[Plan]]', 'Home.md', 'Home.md', oldR, newR, move);
+  assert.equal(out.text, '[[b/Plan]] and [[Plan]]');
+});
+
+test('rewriteForRename: Markdown links get a new relative destination', () => {
+  const files = ['Home.md', 'Projects/Plan.md', 'Projects/my notes.md'];
+  const { move, oldR, newR } = renamed(files, 'Projects', 'Work/Projects');
+  const text = '[p](Projects/Plan.md#Goals "t") [n](<Projects/my notes.md>) [e](Projects/my%20notes.md) [w](https://x.y/Projects/Plan.md)';
+  const out = rewriteForRename(text, 'Home.md', 'Home.md', oldR, newR, move);
+  assert.equal(out.text, '[p](Work/Projects/Plan.md#Goals "t") [n](<Work/Projects/my notes.md>) [e](Work/Projects/my%20notes.md) [w](https://x.y/Projects/Plan.md)');
+  assert.equal(out.count, 3);
+});
+
+test('rewriteForRename: a note that moved fixes its own relative links; name links still resolve', () => {
+  const files = ['Home.md', 'Projects/Plan.md', 'Projects/Notes.md'];
+  const { move, oldR, newR } = renamed(files, 'Projects', 'Archive/Projects');
+  const text = '[home](../Home.md) [n](Notes.md) [[Home]] [[Notes]]';
+  const out = rewriteForRename(text, 'Projects/Plan.md', 'Archive/Projects/Plan.md', oldR, newR, move);
+  assert.equal(out.text, '[home](../../Home.md) [n](Notes.md) [[Home]] [[Notes]]');
+  assert.equal(out.count, 1);
+});
+
+test('rewriteForRename leaves the text alone when nothing pointed at the renamed file', () => {
+  const files = ['Home.md', 'Other.md'];
+  const { move, oldR, newR } = renamed(files, 'Other.md', 'Else.md');
+  const text = '[[Home]] [[Missing]] [[#Top]]';
+  assert.deepEqual(rewriteForRename(text, 'Home.md', 'Home.md', oldR, newR, move), { text, count: 0 });
+});

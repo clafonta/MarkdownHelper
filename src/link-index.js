@@ -207,9 +207,72 @@
     return link.kind === 'wiki' ? resolver.resolve(link.target, fromPath) : resolver.resolveMd(link.target, fromPath);
   }
 
+  // ---------- Renaming: keeping links pointed at a renamed note or folder ----------
+
+  /** A function mapping old vault paths to new ones after `from` (a file or folder) became `to`. */
+  function renameMapper(from, to) {
+    return (p) => {
+      if (p === from) return to;
+      if (p.startsWith(`${from}/`)) return to + p.slice(from.length);
+      return p;
+    };
+  }
+
+  /** The relative path from folder `fromDir` to file `to` ("../b/c.md"). */
+  function relativePath(fromDir, to) {
+    const a = fromDir ? fromDir.split('/') : [];
+    const b = to.split('/');
+    let i = 0;
+    while (i < a.length && i < b.length - 1 && a[i] === b[i]) i += 1;
+    return [...Array(a.length - i).fill('..'), ...b.slice(i)].join('/');
+  }
+
+  const LINK_TEXT = /^!?\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*/;
+
+  /**
+   * After a rename, the links in one note (`text`, at `oldPath` before and `newPath` after; the same
+   * unless the note itself moved) that no longer point where they did. Each changed link is
+   * rewritten to reach the same file at its new path: a wikilink gets the shortest target that
+   * resolves there (heading, alias and ! kept), a Markdown link a new relative destination (its
+   * #heading, title and <…> style kept). Links that still resolve correctly are left exactly as
+   * written. Returns { text, count }.
+   *   oldResolver / newResolver: createResolver() for the files before / after the rename
+   *   movePath: renameMapper(from, to)
+   */
+  function rewriteForRename(text, oldPath, newPath, oldResolver, newResolver, movePath) {
+    const edits = [];
+    for (const link of extractLinks(text)) {
+      if (link.kind === 'wiki' && !link.target) continue; // [[#Heading]]: same note
+      const before = resolveLink(link, oldResolver, oldPath);
+      if (!before) continue;
+      const after = movePath(before);
+      if (resolveLink(link, newResolver, newPath) === after) continue;
+      const raw = text.slice(link.start, link.end);
+      if (link.kind === 'wiki') {
+        const inner = newResolver.linkFor(after, newPath)
+          + (link.heading ? `#${link.heading}` : '') + (link.alias ? `|${link.alias}` : '');
+        edits.push({ start: link.start, end: link.end, text: `${link.embed ? '!' : ''}[[${inner}]]` });
+      } else {
+        const head = LINK_TEXT.exec(raw)[0];
+        const rest = raw.slice(head.length);
+        const angled = rest.startsWith('<');
+        const destEnd = angled ? rest.indexOf('>') + 1 : rest.search(/[\s)]/);
+        const dest = angled ? rest.slice(1, destEnd - 1) : rest.slice(0, destEnd);
+        const hash = dest.indexOf('#');
+        const fragment = hash < 0 ? '' : dest.slice(hash);
+        const rel = relativePath(dirOf(newPath), after);
+        const written = angled ? `<${rel}${fragment}>` : rel.replace(/ /g, '%20').replace(/[()]/g, (c) => encodeURIComponent(c)) + fragment;
+        edits.push({ start: link.start + head.length, end: link.start + head.length + destEnd, text: written });
+      }
+    }
+    let out = text;
+    for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+    return { text: out, count: edits.length };
+  }
+
   const api = {
     parseWikilink, wikilinkLabel, extractLinks, maskCode, createResolver, resolveLink,
-    normalizePath, dirOf, baseOf, stripMd,
+    normalizePath, dirOf, baseOf, stripMd, renameMapper, relativePath, rewriteForRename,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LinkIndex = api;

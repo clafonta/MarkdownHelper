@@ -2826,6 +2826,7 @@
     renderDiskBar();
     checkDisk();
     tabBar.querySelector('.tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    refreshBacklinks(); // (defined with the folder sidebar below)
     if (focusEditor) editor.focus();
   }
 
@@ -3502,6 +3503,86 @@ ${base}<title>${escapeHtml(title)}</title>
     for (const fn of onVaultUpdate) fn();
   }
 
+  // ---------- Backlinks: notes that link to the active one (under the preview) ----------
+  // Shown for a Markdown or text note inside the open folder. The list comes from main's index
+  // (vault:backlinks), so it includes notes that aren't open. Click a note to open it, or one of
+  // its lines to open it there. Open/closed is remembered.
+  const BACKLINKS_KEY = 'markdown-helper:backlinks-open';
+  const backlinksBox = document.getElementById('backlinks');
+  const backlinksToggle = document.getElementById('backlinks-toggle');
+  const backlinksCount = document.getElementById('backlinks-count');
+  const backlinksList = document.getElementById('backlinks-list');
+  let backlinksOpen = false;
+  try { backlinksOpen = localStorage.getItem(BACKLINKS_KEY) === 'open'; } catch { /* default closed */ }
+  let backlinksSeq = 0;
+
+  function applyBacklinksOpen() {
+    backlinksToggle.setAttribute('aria-expanded', String(backlinksOpen));
+    backlinksList.hidden = !backlinksOpen;
+  }
+
+  async function refreshBacklinks() {
+    const rel = vaultPathOf(doc?.filePath);
+    const show = !!(rel && bridge.vaultBacklinks && (kind === 'markdown' || kind === 'text'));
+    backlinksBox.hidden = !show;
+    if (!show) return;
+    const seq = ++backlinksSeq;
+    let items = [];
+    try { items = await bridge.vaultBacklinks(doc.filePath); } catch (err) { console.error('Backlinks failed:', err); }
+    if (seq !== backlinksSeq) return; // a newer refresh (tab switch) is on its way
+    const mentions = items.reduce((n, item) => n + item.count, 0);
+    backlinksCount.textContent = items.length
+      ? `${mentions} in ${items.length} note${items.length === 1 ? '' : 's'}` : 'none';
+    backlinksList.replaceChildren(...items.map((item) => {
+      const li = document.createElement('li');
+      const note = make('button', 'backlink-note', LinkIndex.stripMd(item.from));
+      note.type = 'button';
+      note.dataset.path = item.path;
+      note.title = `Open ${item.from}`;
+      const lines = document.createElement('ul');
+      for (const mention of item.mentions) {
+        const line = make('button', 'backlink-line', mention.context || '(empty line)');
+        line.type = 'button';
+        line.dataset.path = item.path;
+        line.dataset.line = String(mention.line);
+        line.title = `${item.from}, line ${mention.line + 1}`;
+        const row = document.createElement('li');
+        row.append(line);
+        lines.append(row);
+      }
+      li.append(note, lines);
+      return li;
+    }));
+    if (!items.length) backlinksList.append(make('li', 'backlinks-empty', 'No other notes link here yet.'));
+    applyBacklinksOpen();
+  }
+
+  backlinksToggle.addEventListener('click', () => {
+    backlinksOpen = !backlinksOpen;
+    try { localStorage.setItem(BACKLINKS_KEY, backlinksOpen ? 'open' : 'closed'); } catch { /* not remembered */ }
+    applyBacklinksOpen();
+  });
+
+  backlinksList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-path]');
+    if (!btn) return;
+    await openFile(btn.dataset.path);
+    if (btn.dataset.line != null && doc.filePath === btn.dataset.path) goToLine(Number(btn.dataset.line));
+  });
+
+  /** Puts the cursor at the start of source line `line` (0-based) and scrolls it into view. */
+  function goToLine(line) {
+    const lines = editor.value.split('\n');
+    const n = Math.max(0, Math.min(line, lines.length - 1));
+    const offset = lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0);
+    editor.focus();
+    editor.setSelectionRange(offset, offset);
+    const top = measureLineTops()[n];
+    if (top !== undefined) editor.scrollTop = Math.max(0, top - editor.clientHeight / 3);
+  }
+
+  onVaultUpdate.push(refreshBacklinks);
+
   let vaultTimer = null;
   function vaultChanged() {
     clearTimeout(vaultTimer);
@@ -3732,13 +3813,65 @@ ${base}<title>${escapeHtml(title)}</title>
       value: name,
       selectTo: dot > 0 ? dot : name.length,
       onCommit: async (newName) => {
+        // Links pointing at it (or into the folder) can be updated: main asks first.
+        const decision = vault && bridge.vaultPrepareRename ? await bridge.vaultPrepareRename(target, newName) : 'keep';
+        if (decision === 'cancel') return;
+        const oldFiles = vault?.files;
         const renamed = await bridge.renameEntry(target, newName);
         movedOnDisk(target, renamed);
+        if (decision === 'update') await updateLinksAfterRename(target, renamed, oldFiles);
       },
     });
     // Cancelled or done: show the item again (a refresh redraws it anyway).
     input.addEventListener('blur', () => setTimeout(() => { if (!row.isConnected) btn.hidden = false; }, 0));
     row.addEventListener('keydown', (e) => { if (e.key === 'Escape') btn.hidden = false; });
+  }
+
+  /**
+   * After a rename with "Update Links": main rewrites the notes on disk, except notes open with
+   * unsaved changes, which are updated here in their tab (still unsaved, one undo step). Open
+   * notes main rewrote take the new text as saved. `oldFiles`: the vault's files before.
+   */
+  async function updateLinksAfterRename(from, to, oldFiles) {
+    const dirty = tabs.filter((t) => t.filePath && t.dirty && vaultPathOf(t.filePath));
+    let written = [];
+    try {
+      written = await bridge.vaultApplyRename(dirty.map((t) => t.filePath));
+    } catch (err) {
+      reportError('update the links', err);
+    }
+    const setText = (tab, text) => {
+      if (tab === doc) {
+        replaceRange(0, editor.value.length, text);
+        render();
+      } else {
+        tab.text = text;
+        tab.history.record(text, tab.selection);
+      }
+    };
+    for (const w of written) {
+      const tab = tabs.find((t) => t.filePath === w.path);
+      if (!tab) continue;
+      tab.savedContent = w.content; // before the edit, so it counts as saved
+      tab.diskMtime = w.mtimeMs;
+      setText(tab, w.content);
+    }
+    const fromRel = vaultPathOf(from);
+    const toRel = vaultPathOf(to);
+    if (dirty.length && oldFiles && fromRel && toRel) {
+      const move = LinkIndex.renameMapper(fromRel, toRel);
+      const oldR = LinkIndex.createResolver(oldFiles);
+      const newR = LinkIndex.createResolver(oldFiles.map(move));
+      for (const tab of dirty) {
+        const newRel = vaultPathOf(tab.filePath);
+        const oldRel = oldFiles.find((f) => move(f) === newRel) || newRel;
+        const current = tab === doc ? editor.value : tab.text;
+        const out = LinkIndex.rewriteForRename(current, oldRel, newRel, oldR, newR, move);
+        if (out.count) setText(tab, out.text);
+      }
+    }
+    doc.dirty = null;
+    updateDirty();
   }
 
   /** A file or folder was renamed: follow it with the open document and the expanded folders. */
