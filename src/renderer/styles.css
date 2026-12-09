@@ -1172,3 +1172,33 @@ body {
 .search-file .search-dir { font-weight: 400; color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-line { padding: 2px 12px 2px 24px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .search-line mark { background: var(--find-match); color: var(--text); border-radius: 2px; }
+
+/* ---------- Graph view (View ▸ Graph of Linked Notes) ---------- */
+.graph-view {
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  outline: none;
+}
+.graph-view[hidden], .graph-empty[hidden] { display: none; }
+.graph-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 13px;
+}
+.graph-title { font-family: var(--font-display); font-weight: 600; margin-right: 8px; }
+.graph-scope { display: flex; gap: 4px; }
+.graph-scope .tool-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+.graph-opt { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); cursor: pointer; }
+.graph-stats { margin-left: auto; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.graph-canvas { flex: 1 1 auto; width: 100%; min-height: 0; display: block; cursor: grab; touch-action: none; }
+.graph-canvas.is-panning { cursor: grabbing; }
+.graph-canvas.on-node { cursor: pointer; }
+.graph-empty { position: absolute; inset: 50% 0 auto; text-align: center; color: var(--text-muted); }

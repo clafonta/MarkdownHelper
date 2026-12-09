@@ -3305,6 +3305,7 @@ ${base}<title>${escapeHtml(title)}</title>
       case 'export-pdf-portrait': return exportPdf(false);
       case 'export-pdf-landscape': return exportPdf(true);
       case 'print': return printDoc();
+      case 'graph': return openGraph();
       case 'close-tab': return closeTab();
       case 'next-tab': return showTab(1);
       case 'previous-tab': return showTab(-1);
@@ -3700,6 +3701,318 @@ ${base}<title>${escapeHtml(title)}</title>
     if (editor.value.length >= end) editor.setSelectionRange(start, end);
   });
   onVaultUpdate.push(() => { if (folder && searchInput.value.trim()) scheduleSearch(); else if (!folder) runSearch(); });
+
+  // ---------- Graph view (View ▸ Graph of Linked Notes, ⌥⌘G) ----------
+  // Every note in the folder as a dot, every link as a line (main's index: vault:graph), laid out
+  // by graph-layout.js and drawn on a canvas. Drag the background to pan, scroll or pinch to zoom,
+  // drag a dot to move it; hover shows a note's links, a click opens it (a missing note: offers to
+  // create it). "This Note" shows the open note and the notes up to two links away. Esc closes.
+  const graphView = document.getElementById('graph-view');
+  const graphCanvas = document.getElementById('graph-canvas');
+  const graphStats = document.getElementById('graph-stats');
+  const graphEmpty = document.getElementById('graph-empty');
+  const graphUnresolved = document.getElementById('graph-unresolved');
+  const GRAPH_KEY = 'markdown-helper:graph';
+  const graph = {
+    data: null, // from main
+    layout: null,
+    scope: 'all',
+    showUnresolved: false,
+    view: { scale: 1, x: 0, y: 0 }, // screen = world * scale + (x, y)
+    hover: null,
+    drag: null, // { kind: 'pan' | 'node', node, startX, startY, moved }
+    alpha: 0,
+    frame: 0,
+    neighbors: new Map(),
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(GRAPH_KEY) || '{}');
+    if (saved.scope === 'local') graph.scope = 'local';
+    graph.showUnresolved = !!saved.unresolved;
+  } catch { /* defaults */ }
+  const saveGraphPrefs = () => {
+    try { localStorage.setItem(GRAPH_KEY, JSON.stringify({ scope: graph.scope, unresolved: graph.showUnresolved })); } catch { /* not kept */ }
+  };
+
+  async function openGraph() {
+    if (!folder) await openFolder();
+    if (!folder) return;
+    graphView.hidden = false;
+    graphView.focus();
+    await loadGraph({ fit: true });
+  }
+
+  function closeGraph() {
+    graphView.hidden = true;
+    cancelAnimationFrame(graph.frame);
+    graph.frame = 0;
+    if (editor.offsetParent) editor.focus();
+  }
+
+  /** Fetches the graph and lays it out; nodes that were already placed keep their positions. */
+  async function loadGraph({ fit = false } = {}) {
+    let data = null;
+    try { data = await bridge.vaultGraph?.(); } catch (err) { console.error('Graph failed:', err); }
+    if (!data || graphView.hidden) return;
+    graph.data = data;
+    buildGraph({ fit });
+  }
+
+  function buildGraph({ fit = false } = {}) {
+    const { data } = graph;
+    if (!data) return;
+    const current = vaultPathOf(doc?.filePath);
+    let nodes = data.nodes.filter((n) => graph.showUnresolved || !n.unresolved);
+    const keep = new Set(nodes.map((n) => n.id));
+    let edges = data.edges.filter((e) => keep.has(e.source) && keep.has(e.target));
+    if (graph.scope === 'local') {
+      const near = current ? GraphLayout.neighborhood(edges, current, 2) : new Set();
+      nodes = nodes.filter((n) => near.has(n.id));
+      edges = edges.filter((e) => near.has(e.source) && near.has(e.target));
+    }
+    const old = new Map((graph.layout?.nodes || []).map((n) => [n.id, n]));
+    graph.layout = GraphLayout.createLayout(nodes, edges);
+    const meta = new Map(nodes.map((n) => [n.id, n]));
+    let placed = 0;
+    for (const n of graph.layout.nodes) {
+      Object.assign(n, { note: meta.get(n.id).note, unresolved: meta.get(n.id).unresolved });
+      const was = old.get(n.id);
+      if (was) { n.x = was.x; n.y = was.y; placed += 1; }
+    }
+    graph.neighbors = new Map(graph.layout.nodes.map((n) => [n.id, new Set()]));
+    for (const e of edges) {
+      graph.neighbors.get(e.source)?.add(e.target);
+      graph.neighbors.get(e.target)?.add(e.source);
+    }
+    graph.current = current;
+    graph.hover = null;
+    const links = edges.length;
+    graphStats.textContent = `${nodes.length} note${nodes.length === 1 ? '' : 's'} · ${links} link${links === 1 ? '' : 's'}`;
+    graphEmpty.hidden = nodes.length > 0;
+    graphEmpty.textContent = graph.scope === 'local' && !current
+      ? 'Open a note from this folder to see its links.'
+      : 'No notes to show.';
+    for (const btn of graphView.querySelectorAll('[data-scope]')) btn.setAttribute('aria-pressed', String(btn.dataset.scope === graph.scope));
+    graphUnresolved.checked = graph.showUnresolved;
+    // A fresh layout settles a little before it's shown, then keeps settling on screen.
+    if (placed < nodes.length / 2) graph.layout.run(Math.min(120, 40000 / Math.max(1, nodes.length)));
+    graph.alpha = placed < nodes.length / 2 ? 0.6 : 0.3;
+    if (fit || !placed) { fitGraph(); graph.fitPending = true; }
+    animateGraph();
+  }
+
+  function fitGraph() {
+    const box = graph.layout?.bounds();
+    if (!box) return;
+    const w = graphCanvas.clientWidth || 1;
+    const h = graphCanvas.clientHeight || 1;
+    const pad = 60;
+    const scale = Math.min(2, Math.max(0.05, Math.min((w - pad * 2) / Math.max(1, box.maxX - box.minX), (h - pad * 2) / Math.max(1, box.maxY - box.minY))));
+    graph.view = {
+      scale,
+      x: w / 2 - ((box.minX + box.maxX) / 2) * scale,
+      y: h / 2 - ((box.minY + box.maxY) / 2) * scale,
+    };
+    drawGraph();
+  }
+
+  function animateGraph() {
+    if (graph.frame) return;
+    const step = () => {
+      graph.frame = 0;
+      if (graphView.hidden || !graph.layout) return;
+      if (graph.alpha > 0.02) {
+        graph.layout.tick(graph.alpha);
+        graph.alpha *= 0.985;
+        graph.frame = requestAnimationFrame(step);
+      } else if (graph.fitPending) {
+        graph.fitPending = false;
+        fitGraph(); // once settled: the layout has spread out since the first fit
+      }
+      drawGraph();
+    };
+    graph.frame = requestAnimationFrame(step);
+  }
+
+  const nodeRadius = (n) => 3 + Math.min(9, Math.sqrt(n.degree) * 1.6);
+  const graphLabel = (id) => (id.startsWith('?') ? id.slice(1) : LinkIndex.stripMd(LinkIndex.baseOf(id)));
+
+  function drawGraph() {
+    const { layout, view } = graph;
+    const ctx = graphCanvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const w = graphCanvas.clientWidth;
+    const h = graphCanvas.clientHeight;
+    if (graphCanvas.width !== Math.round(w * dpr) || graphCanvas.height !== Math.round(h * dpr)) {
+      graphCanvas.width = Math.round(w * dpr);
+      graphCanvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!layout) return;
+    const css = getComputedStyle(document.documentElement);
+    const color = (name) => css.getPropertyValue(name).trim();
+    const [text, muted, accent, line, bg] = [color('--text'), color('--text-muted'), color('--accent'), color('--border'), color('--bg')];
+    const focus = graph.hover;
+    const near = focus ? graph.neighbors.get(focus.id) : null;
+    const lit = (id) => !focus || id === focus.id || near.has(id);
+    ctx.save();
+    ctx.translate(view.x, view.y);
+    ctx.scale(view.scale, view.scale);
+    ctx.lineWidth = 1 / view.scale;
+    for (const [i, j] of layout.edges) {
+      const a = layout.nodes[i];
+      const b = layout.nodes[j];
+      const on = focus && (a === focus || b === focus);
+      ctx.strokeStyle = on ? accent : line;
+      ctx.globalAlpha = focus && !on ? 0.25 : 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (const n of layout.nodes) {
+      const r = nodeRadius(n);
+      ctx.globalAlpha = lit(n.id) ? 1 : 0.25;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      if (n.unresolved) {
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.strokeStyle = muted;
+        ctx.lineWidth = 1.5 / view.scale;
+        ctx.stroke();
+        ctx.lineWidth = 1 / view.scale;
+      } else {
+        ctx.fillStyle = n.id === graph.current || n === focus ? accent : muted;
+        ctx.fill();
+      }
+    }
+    // Labels: all of them once zoomed in enough, else only the hovered note, its neighbors and the open one.
+    const fontSize = 12 / view.scale;
+    ctx.font = `${fontSize}px ${color('--font-ui') || 'sans-serif'}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const n of layout.nodes) {
+      const show = view.scale > 0.9 || n === focus || n.id === graph.current || (near && near.has(n.id));
+      if (!show) continue;
+      ctx.globalAlpha = lit(n.id) ? 1 : 0.3;
+      ctx.fillStyle = n === focus || n.id === graph.current ? text : muted;
+      ctx.fillText(graphLabel(n.id), n.x, n.y + nodeRadius(n) + 3 / view.scale);
+    }
+    ctx.restore();
+  }
+
+  const graphPoint = (e) => {
+    const rect = graphCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    return { sx, sy, x: (sx - graph.view.x) / graph.view.scale, y: (sy - graph.view.y) / graph.view.scale };
+  };
+  const graphNodeAt = (p) => graph.layout?.nodeAt(p.x, p.y, Math.max(8, 14 / graph.view.scale)) || null;
+
+  graphCanvas.addEventListener('pointerdown', (e) => {
+    if (!graph.layout || e.button !== 0) return;
+    const p = graphPoint(e);
+    const node = graphNodeAt(p);
+    graph.drag = { kind: node ? 'node' : 'pan', node, startX: p.sx, startY: p.sy, viewX: graph.view.x, viewY: graph.view.y, moved: false };
+    graphCanvas.setPointerCapture(e.pointerId);
+    if (!node) graphCanvas.classList.add('is-panning');
+  });
+  graphCanvas.addEventListener('pointermove', (e) => {
+    if (!graph.layout) return;
+    const p = graphPoint(e);
+    const { drag } = graph;
+    if (drag) {
+      if (Math.hypot(p.sx - drag.startX, p.sy - drag.startY) > 3) { drag.moved = true; graph.fitPending = false; }
+      if (drag.kind === 'pan') {
+        graph.view.x = drag.viewX + (p.sx - drag.startX);
+        graph.view.y = drag.viewY + (p.sy - drag.startY);
+        drawGraph();
+      } else if (drag.moved) {
+        drag.node.fixed = true;
+        drag.node.x = p.x;
+        drag.node.y = p.y;
+        graph.alpha = Math.max(graph.alpha, 0.25);
+        animateGraph();
+      }
+      return;
+    }
+    const node = graphNodeAt(p);
+    if (node !== graph.hover) {
+      graph.hover = node;
+      graphCanvas.classList.toggle('on-node', !!node);
+      graphCanvas.title = node ? (node.unresolved ? `${graphLabel(node.id)} (doesn't exist yet)` : node.id) : '';
+      drawGraph();
+    }
+  });
+  graphCanvas.addEventListener('pointerup', (e) => {
+    const { drag } = graph;
+    graph.drag = null;
+    graphCanvas.classList.remove('is-panning');
+    if (graphCanvas.hasPointerCapture(e.pointerId)) graphCanvas.releasePointerCapture(e.pointerId);
+    if (!drag) return;
+    if (drag.node) drag.node.fixed = false;
+    if (drag.kind === 'node' && !drag.moved) openGraphNode(drag.node);
+  });
+  graphCanvas.addEventListener('pointerleave', () => {
+    if (graph.drag || !graph.hover) return;
+    graph.hover = null;
+    drawGraph();
+  });
+  graphCanvas.addEventListener('wheel', (e) => {
+    if (!graph.layout) return;
+    e.preventDefault();
+    const p = graphPoint(e);
+    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      // Pinch (ctrlKey) or scroll wheel: zoom around the pointer.
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
+      const scale = Math.min(6, Math.max(0.03, graph.view.scale * factor));
+      graph.view.x = p.sx - p.x * scale;
+      graph.view.y = p.sy - p.y * scale;
+      graph.view.scale = scale;
+    } else {
+      graph.view.x -= e.deltaX;
+    }
+    drawGraph();
+  }, { passive: false });
+
+  async function openGraphNode(node) {
+    if (node.unresolved) {
+      closeGraph();
+      await followWikilink(node.id.slice(1));
+      return;
+    }
+    closeGraph();
+    await openFile(absoluteOf(node.id));
+  }
+
+  graphView.addEventListener('click', (e) => {
+    const scope = e.target.closest('[data-scope]')?.dataset.scope;
+    if (scope && scope !== graph.scope) {
+      graph.scope = scope;
+      saveGraphPrefs();
+      graph.layout = null;
+      buildGraph({ fit: true });
+      return;
+    }
+    const action = e.target.closest('[data-graph]')?.dataset.graph;
+    if (action === 'fit') { graph.fitPending = false; fitGraph(); }
+    else if (action === 'close') closeGraph();
+  });
+  graphUnresolved.addEventListener('change', () => {
+    graph.showUnresolved = graphUnresolved.checked;
+    saveGraphPrefs();
+    buildGraph();
+  });
+  graphView.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeGraph(); } else if (e.key === '0') fitGraph();
+  });
+  window.addEventListener('resize', () => { if (!graphView.hidden) drawGraph(); });
+  onVaultUpdate.push(() => {
+    if (graphView.hidden) return;
+    if (!folder) closeGraph(); else loadGraph();
+  });
 
   let vaultTimer = null;
   function vaultChanged() {

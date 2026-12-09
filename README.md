@@ -127,6 +127,19 @@ as is:
 - Links inside code, and in front matter, are ignored. Editing a link's text in the preview
   keeps the link and makes the new text its alias.
 
+### Graph
+
+**View ▸ Graph of Linked Notes** (**Option+Cmd+G**) draws every note in the open folder as a dot
+and every link as a line; the open note is blue, and notes with more links are bigger. Drag the
+background to move around, scroll or pinch to zoom, **Fit** (or **0**) to see everything. Point
+at a note to see its links and name; click it to open it. Drag a dot to move it.
+
+- **This Note** shows only the open note and the notes up to two links away; **All Notes** the
+  whole folder.
+- **Missing notes** adds hollow dots for links to notes that don't exist yet; clicking one offers
+  to create it.
+- **Esc** closes the graph. It updates when files change on disk.
+
 ### Search Folder
 
 **Shift+Cmd+F** (Edit ▸ Find ▸ Search Folder…, or the field at the top of the sidebar) searches

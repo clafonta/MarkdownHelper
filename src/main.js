@@ -348,6 +348,13 @@ ipcMain.handle('vault:search', async (event, { query, matchCase, wholeWord, unsa
   return result;
 });
 
+// The link graph for View ▸ Graph: { nodes: [{ id, note, unresolved }], edges: [{ source, target }] }
+// with vault-relative ids ("?Name" for links to notes that don't exist).
+ipcMain.handle('vault:graph', async (event) => {
+  const vault = await senderVault(event);
+  return vault ? vault.graph() : null;
+});
+
 // Notes linking to filePath (absolute): [{ from, path, count, mentions: [{ line, context }] }].
 ipcMain.handle('vault:backlinks', async (event, filePath) => {
   const vault = await senderVault(event);
@@ -1032,6 +1039,9 @@ function buildMenu() {
         { label: 'Markdown Only', accelerator: 'CmdOrCtrl+1', click: () => sendView('editor') },
         { label: 'Markdown and Preview', accelerator: 'CmdOrCtrl+2', click: () => sendView('split') },
         { label: 'Preview Only', accelerator: 'CmdOrCtrl+3', click: () => sendView('preview') },
+        { type: 'separator' },
+        // The open folder's notes and the links between them (renderer.js "Graph view").
+        { label: 'Graph of Linked Notes', accelerator: 'Alt+CmdOrCtrl+G', click: () => sendIfOpen('menu:graph') },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
