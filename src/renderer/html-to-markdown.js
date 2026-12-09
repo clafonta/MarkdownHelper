@@ -104,7 +104,20 @@
     return fence + pad + text + pad + fence;
   }
 
+  // A [[wikilink]] (renderer.js draws it as <a data-wikilink="Note#H|alias" data-label="shown">):
+  // written back as it was, or with the edited text as its alias.
+  function wikilink(n, inner) {
+    const shown = textOf(n).replace(/ /g, ' ');
+    if (!shown.trim()) return ''; // link text deleted: drop the link
+    const bang = attr(n, 'data-embed') ? '!' : '';
+    if (shown === attr(n, 'data-label')) return `${bang}[[${inner}]]`;
+    const ref = inner.split('|')[0];
+    return `${bang}[[${ref}|${shown.replace(/[[\]|\n]/g, '').trim()}]]`;
+  }
+
   function link(n, ctx) {
+    const inner = attr(n, 'data-wikilink');
+    if (inner) return wikilink(n, inner);
     const href = attr(n, 'href') || '';
     const title = attr(n, 'title');
     const text = inline(kidsOf(n), ctx);

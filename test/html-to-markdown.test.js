@@ -156,3 +156,14 @@ test('toggleEmphasis with no selection inserts a pair', () => {
   const r = toggleEmphasis('ab', 1, 1, 'bold');
   assert.deepEqual(r, { text: 'a****b', start: 3, end: 3 });
 });
+
+test('wikilinks drawn by the preview are written back as [[…]]', () => {
+  const wiki = (inner, label, shown = label, extra = {}) => h('a', { href: '#', 'data-wikilink': inner, 'data-label': label, ...extra }, shown);
+  assert.equal(md(h('p', null, 'See ', wiki('Plan', 'Plan'), '.')), 'See [[Plan]].');
+  assert.equal(md(h('p', null, wiki('Plan#Goals|the goals', 'the goals'))), '[[Plan#Goals|the goals]]');
+  assert.equal(md(h('p', null, wiki('pic.png', 'pic.png', 'pic.png', { 'data-embed': '1' }))), '![[pic.png]]');
+  // edited text becomes the alias; the target is kept
+  assert.equal(md(h('p', null, wiki('Plan#Goals|old', 'old', 'new text'))), '[[Plan#Goals|new text]]');
+  // text deleted: the link goes
+  assert.equal(md(h('p', null, 'a ', wiki('Plan', 'Plan', ''), 'b')), 'a b');
+});

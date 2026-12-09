@@ -4,6 +4,7 @@ const {
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { scanFolder } = require('./folder-scan');
+const { Vault } = require('./vault');
 const { DIALOG_FILTERS, extensionOf, isSupported } = require('./file-types');
 const { detectLineEnding, normalizeLineEndings, withLineEnding } = require('./text-format');
 
@@ -45,6 +46,7 @@ function createWindow({ blank = false } = {}) {
     if (isMainFrame && !isSameDocument) loadedWindows.delete(win);
   });
   win.webContents.on('did-finish-load', () => loadedWindows.add(win));
+  win.on('closed', () => closeVault(win));
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), blank ? { query: { blank: '1' } } : {});
 
@@ -249,8 +251,50 @@ async function listFolder(win, folderPath) {
   setSidebarLayout(win, true);
   app.addRecentDocument(folderPath);
   folderRoots.set(win, tree.path);
+  openVault(win, tree.path);
   return tree;
 }
+
+// ---------- Vault: the open folder's notes and the links between them (see vault.js) ----------
+// One per window, for the folder its sidebar shows. It watches the folder, so changes made by
+// other programs reach the renderer as 'vault:changed' (sidebar, links and backlinks refresh).
+const vaults = new WeakMap();
+
+function openVault(win, root) {
+  if (vaults.get(win)?.root === path.resolve(root)) return vaults.get(win);
+  closeVault(win);
+  const vault = new Vault(root, (paths) => {
+    if (!win.isDestroyed() && loadedWindows.has(win)) win.webContents.send('vault:changed', paths);
+  });
+  vaults.set(win, vault);
+  return vault;
+}
+
+function closeVault(win) {
+  vaults.get(win)?.close();
+  vaults.delete(win);
+}
+
+async function senderVault(event) {
+  const vault = vaults.get(BrowserWindow.fromWebContents(event.sender));
+  if (vault) await vault.ready;
+  return vault || null;
+}
+
+// { root, files: [vault-relative paths], truncated }, or null with no folder open.
+ipcMain.handle('vault:state', async (event) => {
+  const vault = await senderVault(event);
+  if (!vault) return null;
+  return { root: vault.root, sep: path.sep, files: [...vault.files].sort(), truncated: vault.truncated };
+});
+
+// Notes linking to filePath (absolute): [{ from, path, count, mentions: [{ line, context }] }].
+ipcMain.handle('vault:backlinks', async (event, filePath) => {
+  const vault = await senderVault(event);
+  const rel = vault && typeof filePath === 'string' ? vault.rel(filePath) : null;
+  if (!rel) return [];
+  return vault.backlinks(rel).map((b) => ({ ...b, path: vault.abs(b.from) }));
+});
 
 ipcMain.handle('folder:open', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -275,6 +319,7 @@ ipcMain.on('folder:close', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) setSidebarLayout(win, false);
   if (win) folderRoots.delete(win);
+  if (win) closeVault(win);
 });
 
 // ---------- Sidebar file operations (right-click menu in the folder sidebar) ----------
@@ -393,6 +438,20 @@ ipcMain.handle('dialog:confirm-reload', async (event, fileName) => {
     cancelId: 1,
     message: `Reload “${fileName}” from disk?`,
     detail: 'Your unsaved changes will be replaced by the version on disk. You can still get them back with Undo.',
+  });
+  return response === 0;
+});
+
+// Following a [[link]] to a note that doesn't exist yet. Returns true to create it.
+ipcMain.handle('dialog:confirm-create-note', async (event, relPath) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Create Note', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1,
+    message: `“${relPath}” doesn't exist yet. Create it?`,
+    detail: 'The new note is created in the open folder and opened in a tab.',
   });
   return response === 0;
 });

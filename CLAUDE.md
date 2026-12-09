@@ -30,6 +30,16 @@ dark mode toggle (right).
   Markdown; unsupported = null). Single source of truth; `scripts/mdh` mirrors the lists and a test
   fails if they drift. Adding a type = one row here (+ mdh), plus a preview only if it needs one.
 - `src/text-format.js` – UMD, shared: line-ending detect/normalize/restore, tab-vs-space detection.
+- `src/link-index.js` – UMD, shared (`window.LinkIndex`, loaded as `../link-index.js`): Obsidian-style
+  links. `extractLinks(text)` (wikilinks + Markdown links to files, skipping code and front matter
+  via `maskCode`), `parseWikilink`, `createResolver(files)` → `resolve` (wikilink target),
+  `resolveMd` (relative Markdown link), `linkFor` (shortest target for a path). Paths are
+  vault-relative with `/`.
+- `src/vault.js` – `Vault` (main process): the open folder's file list + note texts/links in
+  memory, `fs.watch(recursive)` → debounced `onChange(paths)` → `vault:changed` to the window.
+  `backlinks(rel)`, `outgoing(rel)`, `graph()`. One per window (`vaults` in main.js, opened by
+  `listFolder`, closed with the folder or window). IPC: `vault:state` ({ root, sep, files }),
+  `vault:backlinks`.
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
   files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
   open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.
@@ -258,6 +268,12 @@ dark mode toggle (right).
 - The split divider sizes panes inside `.panes` (editor + divider + preview), not `.workspace`, so
   the sidebar doesn't affect the split ratio. With the sidebar shown, main raises the window's
   minimum width (`MIN_WIDTH_WITH_SIDEBAR`) so both pane headers still fit.
+
+- Wikilinks in the preview: a marked inline extension (`marked.use` at the top of renderer.js)
+  draws `<a class="wikilink" data-wikilink data-label>`, resolved against `vault` (renderer copy
+  of `vault:state` + a resolver; refreshed by `loadVault` on open and on `vault-changed`, which
+  also refreshes the sidebar). html-to-markdown's `link()` writes them back as `[[…]]`. Cmd+click
+  → `followWikilink` (missing → `confirmCreateNote` → `entry:create`) / `followFileLink`.
 
 ## Gotchas
 

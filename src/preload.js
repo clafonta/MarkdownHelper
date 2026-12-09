@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('markdownHelper', {
   confirmUnsaved: (fileName) => ipcRenderer.invoke('dialog:confirm-unsaved', fileName),
   // Reload from Disk over unsaved changes: true = reload.
   confirmReload: (fileName) => ipcRenderer.invoke('dialog:confirm-reload', fileName),
+  // Following a [[link]] to a missing note: true = create it (relPath is vault-relative).
+  confirmCreateNote: (relPath) => ipcRenderer.invoke('dialog:confirm-create-note', relPath),
   // Closing a window with several unsaved tabs: 'review' | 'discard' | 'cancel'.
   confirmUnsavedMany: (count) => ipcRenderer.invoke('dialog:confirm-unsaved-many', count),
   getPathForFile: (file) => webUtils.getPathForFile(file),
@@ -94,5 +96,11 @@ contextBridge.exposeInMainWorld('markdownHelper', {
     ipcRenderer.on('menu:folder-action', (_e, pick) => handler('folder-action', pick));
     ipcRenderer.on('menu:find', (_e, action) => handler('find', action)); // open | replace | next | previous
     ipcRenderer.on('menu:view', (_e, mode) => handler('view', mode)); // editor | split | preview
+    ipcRenderer.on('vault:changed', (_e, paths) => handler('vault-changed', paths)); // vault-relative
   },
+
+  // Vault (the open folder's notes and links, see vault.js). state: { root, sep, files, truncated } | null
+  vaultState: () => ipcRenderer.invoke('vault:state'),
+  // [{ from, path, count, mentions: [{ line, context }] }] for the notes linking to filePath.
+  vaultBacklinks: (filePath) => ipcRenderer.invoke('vault:backlinks', filePath),
 });
