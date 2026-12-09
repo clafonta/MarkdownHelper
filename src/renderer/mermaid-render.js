@@ -192,8 +192,10 @@
     const shadow = `filter: drop-shadow(0 1px 2px ${c.shadow}) drop-shadow(0 2px 6px ${c.shadow});`;
     return `
       .node rect, .node polygon, .node circle, .node ellipse, .node path { stroke-width: 1.25px; ${shadow} }
+      :where(rect) { rx: 5px; ry: 5px; }
+      :where(path, polygon, polyline, line) { stroke-linejoin: round; stroke-linecap: round; }
       .node rect { rx: 10px; ry: 10px; }
-      .node polygon { fill: ${c.decision}; stroke: ${c.decisionBorder}; }
+      .node polygon, .node path.mdh-polygon { fill: ${c.decision}; stroke: ${c.decisionBorder}; }
       .node circle, .node ellipse { fill: ${c.circle}; stroke: ${c.circleBorder}; }
       .node .state-start, .node circle.state-start { fill: ${c.text}; stroke: ${c.text}; filter: none; }
       g[class="outer-path"] > g > path { fill: ${c.text}; stroke: ${c.text}; } /* a state diagram's end dot */
@@ -218,6 +220,54 @@
       .pieCircle { stroke: ${c.bg}; stroke-width: 2px; }
       .pieOuterCircle { stroke: none; }
     `;
+  }
+
+  // No sharp corners anywhere: CSS rounds rects; polygons and straight-edged paths (diamonds,
+  // hexagons, parallelograms, triangles, class boxes…) are redrawn with rounded corners
+  // (round-corners.js). Arrowheads (markers, drawn in their own small units) get a small radius.
+  const CORNER_RADIUS = 7;
+  const MARKER_RADIUS = 1;
+  const SKIP_INSIDE = 'pattern, symbol, clipPath, mask';
+  const radiusFor = (el) => (el.closest('marker') ? MARKER_RADIUS : CORNER_RADIUS);
+  // A fill-only path (rough.js draws a shape's fill and outline as two paths) is closed by its
+  // fill; only those are closed for rounding: closing a stroked path would draw a new edge.
+  const paint = (el, prop) => el.getAttribute(prop)
+    ?? (el.getAttribute('style') || '').match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`))?.[1];
+  const fillOnly = (el) => {
+    const fill = paint(el, 'fill')?.trim(); const stroke = paint(el, 'stroke')?.trim();
+    return !!fill && fill !== 'none' && (stroke === 'none' || paint(el, 'stroke-width')?.trim() === '0');
+  };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function roundShapes(svg) {
+    const RC = root.RoundCorners;
+    if (!RC) return svg;
+    try {
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const top = doc.documentElement;
+      if (top.nodeName !== 'svg' || doc.querySelector('parsererror')) return svg;
+      let changed = false;
+      for (const poly of top.querySelectorAll('polygon')) {
+        if (poly.closest(SKIP_INSIDE)) continue;
+        const d = RC.roundPolygon(poly.getAttribute('points') || '', radiusFor(poly));
+        if (!d) continue;
+        const path = doc.createElementNS(SVG_NS, 'path');
+        for (const { name, value } of [...poly.attributes]) if (name !== 'points') path.setAttribute(name, value);
+        path.setAttribute('d', d);
+        path.classList.add('mdh-polygon'); // keeps the `.node polygon` look (diagramCss)
+        poly.replaceWith(path);
+        changed = true;
+      }
+      for (const path of top.querySelectorAll('path')) {
+        if (path.closest(SKIP_INSIDE) || path.classList.contains('mdh-polygon')) continue;
+        const d = RC.roundPath(path.getAttribute('d') || '', radiusFor(path), { filled: fillOnly(path) });
+        if (d) { path.setAttribute('d', d); changed = true; }
+      }
+      return changed ? new XMLSerializer().serializeToString(top) : svg;
+    } catch (err) {
+      console.error('Could not round diagram corners:', err);
+      return svg;
+    }
   }
 
   const THEMES = { light: themeVariables(PALETTES.light), dark: themeVariables(PALETTES.dark) };
@@ -254,7 +304,8 @@
     const id = `mdh-mermaid-${(counter += 1)}`;
     try {
       await mermaid.parse(source); // throws a readable error; render() would also add an error SVG to the page
-      const { svg } = await mermaid.render(id, source);
+      const { svg: drawn } = await mermaid.render(id, source);
+      const svg = roundShapes(drawn);
       return { svg: brand ? embedFonts(svg, source) : svg, ...sizeOf(svg) };
     } catch (err) {
       const message = String(err?.message || err).trim();

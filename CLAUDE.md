@@ -59,6 +59,8 @@ dark mode toggle (right).
   - `scroll-map.js` – pure sync-scroll math (window.ScrollMap)
   - `zoom-view.js` – pure zoom/pan math for the diagram zoom view (window.ZoomView)
   - `data-preview.js` – pure CSV/TSV parsing and JSON pretty-print/error location (window.DataPreview)
+  - `round-corners.js` – pure SVG geometry: `roundPolygon` / `roundPath` redraw outlines with every
+    sharp corner rounded (window.RoundCorners; used by mermaid-render.js)
   - `mermaid-render.js` – Mermaid: lazy-loads `../vendor/mermaid.min.js`, renders one diagram at a
     time, caches by theme + source, SVG→PNG for Copy (window.MermaidRender; DOM-dependent)
   - `html-to-markdown.js` – preview DOM → Markdown (`blocksToMarkdown`) and `patchSource`
@@ -247,7 +249,11 @@ dark mode toggle (right).
   Look: mermaid's `base` theme fed from `PALETTES` (light / dark) in mermaid-render.js via
   `themeVariables()` (white surfaces, soft borders; decisions Amber, circles Signal) plus
   `diagramCss()` passed as `themeCSS` (rounded corners via CSS `rx`, shadows, softer lines, opaque
-  edge-label backgrounds). That CSS must not change font sizes or weights: mermaid has already
+  edge-label backgrounds). No sharp corners anywhere (a project rule): `roundShapes` post-processes
+  every rendered SVG: polygons become rounded `path.mdh-polygon`s (CSS targets both), straight-edged
+  paths (rough.js draws class boxes, triangles, docs… as one subpath per edge, often twice; these
+  are chained first) get rounded corners, arrowheads in `<marker>` a small radius; arcs/curves are
+  left alone, and CSS gives every rect `rx` and every stroke round joins. That CSS must not change font sizes or weights: mermaid has already
   sized boxes to their labels. Also `flowchart` spacing, `sequence.mirrorActors: false`, Gantt
   `axisFormat`. mermaid 12's "neo" look needs `gradientStart`/`gradientStop` set to one color, else
   borders fade. A diagram's own front-matter config / `style` / classDef still wins. Brand fonts are embedded per SVG (`embedFonts`: base64
