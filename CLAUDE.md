@@ -18,6 +18,7 @@ dark mode toggle (right).
 | `npm test` | Unit tests (`node --test test/`) for the pure modules |
 | `npm run assets` | Re-render `build/icon.png`, `build/icon.icns`, `build/background*.png` from the SVGs |
 | `npm run dist` | DMG + ZIP for arm64 and x64 into `dist/` (`dist:arm64`, `dist:x64` for one arch) |
+| `npm run build:web` | The web version (PWA) into `dist-web/` (`npm run web` also serves it on :8080) |
 
 ## Layout
 
@@ -49,6 +50,19 @@ dark mode toggle (right).
   a conflicting pull is `rebase --abort`ed and reported). Runs `git` via `execFile` with
   `GIT_TERMINAL_PROMPT=0` and Homebrew/CLT dirs added to PATH; `parseStatus` reads porcelain v2.
   IPC `git:status`, `git:sync` (asks about unsaved notes, shows failures as a dialog).
+- `src/menus.js` – UMD (`window.Menus`): the Edit / preview / folder menu templates (Electron's
+  format). main.js builds native menus from them; the web build draws them with web/web-menu.js.
+- `src/web/` – the web build (`scripts/build-web.js` copies the renderer + shared modules + these
+  into `dist-web/` and rewrites index.html: library paths, CSP `connect-src api.github.com`, PWA
+  tags, web scripts around renderer.js). `web-bridge.js` = `window.markdownHelper` for the browser
+  (notes in IndexedDB at the virtual folder `/vault`, always open; vault/search/graph/rename via
+  the shared modules; keyboard shortcuts → the same commands; prompts/confirms instead of native
+  dialogs). `github-sync.js` (UMD, tested against a fake API in test/github-sync.test.js): two-way
+  sync with a repo folder via the Git Data API (blob SHAs per note, one commit per sync, conflicts
+  → "(GitHub copy)", retries once on a non-fast-forward). `web-menu.js` (HTML menus that never
+  take focus), `web-app.js` (☰ drawer, GitHub ⚙, offline service worker `sw.js` precaching
+  `files.json`), `web.css` (menus, dialog, phone layout ≤760px: one pane, drawer sidebar).
+  Anything new the renderer calls on `bridge` needs a web-bridge.js version too.
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
   files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
   open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.

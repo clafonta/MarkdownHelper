@@ -1,0 +1,112 @@
+/* Web build only (scripts/build-web.js adds it after styles.css): HTML menus and dialogs that
+   replace the desktop app's native ones, and the phone layout. */
+
+/* ---------- Menus (web-menu.js) ---------- */
+.web-menu {
+  min-width: 220px;
+  max-height: 80vh;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  font: 13px var(--font-ui);
+  color: var(--text);
+}
+.web-menu-root { position: fixed; z-index: 1000; }
+.web-menu[hidden] { display: none; }
+.web-menu .web-menu { margin: 2px 0 4px 12px; box-shadow: none; }
+.web-menu-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.web-menu-item:hover:not(:disabled), .web-menu-item[aria-expanded="true"] { background: var(--accent); color: var(--accent-contrast); }
+.web-menu-item:disabled { cursor: default; opacity: 0.45; }
+.web-menu-item.web-menu-heading { opacity: 1; color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; min-height: 24px; }
+.web-menu-check { flex: 0 0 14px; text-align: center; }
+.web-menu-label { flex: 1 1 auto; }
+.web-menu-sub, .web-menu-key { color: var(--text-muted); font-size: 12px; font-family: var(--font-mono); }
+.web-menu-key { font-family: var(--font-ui); }
+.web-menu-item:hover:not(:disabled) .web-menu-sub, .web-menu-item:hover:not(:disabled) .web-menu-key { color: inherit; opacity: 0.85; }
+.web-menu-arrow { color: var(--text-muted); }
+.web-menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+
+/* ---------- Dialogs (GitHub settings) ---------- */
+.web-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px var(--font-ui);
+}
+.web-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.web-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.web-dialog h2 { margin: 0; font: 600 17px var(--font-display); }
+.web-dialog-note { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.web-dialog a { color: var(--accent); }
+.web-dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.web-dialog input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-editor); color: var(--text); font: 15px var(--font-ui); }
+.web-dialog input:focus { outline: none; border-color: var(--accent); }
+.web-dialog-error { margin: 0; color: var(--danger-text); font-size: 13px; }
+.web-dialog-error[hidden] { display: none; }
+.web-dialog-buttons { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.web-dialog-buttons span { flex: 1; }
+.web-primary { background: var(--accent) !important; color: var(--accent-contrast) !important; border-color: var(--accent) !important; }
+.web-git-settings { width: 24px; height: 24px; }
+.web-git-settings svg { width: 14px; height: 14px; }
+
+/* ---------- Desktop-only bits ---------- */
+.web-drawer-btn { display: none; }
+#btn-reload { display: none; } /* nothing else writes to the browser's storage */
+.app-header { -webkit-app-region: no-drag; padding-top: env(safe-area-inset-top); height: calc(var(--header-h) + env(safe-area-inset-top)); }
+
+/* ---------- Phone layout ---------- */
+@media (max-width: 760px) {
+  :root { --header-h: 52px; }
+  .app-header { padding-left: 8px; padding-right: 8px; gap: 6px; }
+  .app-title span, .theme-toggle .toggle-label { display: none; }
+  .web-drawer-btn { display: inline-flex; }
+  .doc-info { position: static; transform: none; max-width: none; flex: 1 1 auto; min-width: 0; justify-content: center; }
+  .doc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* One pane at a time: "both" isn't offered. */
+  .view-btn[data-view="split"] { display: none; }
+  .panes[data-view="split"] .pane-editor, .panes[data-view="split"] .divider { display: none; }
+  .pane { min-width: 0; }
+  .pane-header { padding-left: 10px; padding-right: 10px; }
+  #sync-toggle, #btn-print { display: none; }
+  .preview { padding: 16px 18px 48px; font-size: 16px; }
+  .editor { font-size: 15px; } /* 16px+ stops iOS zooming into the field; the editor is a textarea */
+  textarea, input, select { font-size: 16px; }
+
+  /* The sidebar is a drawer over the panes. */
+  .sidebar {
+    position: fixed;
+    top: calc(var(--header-h) + env(safe-area-inset-top));
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: min(86vw, 340px);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  body.drawer-open .sidebar { transform: none; visibility: visible; transition: transform 0.2s ease; box-shadow: 0 0 24px rgba(0, 0, 0, 0.2); }
+  .tree-item, .search-line, .search-file, .backlink-line, .backlink-note { min-height: 36px; }
+  .graph-bar { flex-wrap: wrap; }
+}
