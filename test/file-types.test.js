@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { fileInfo, fileKind, isSupported, extensionOf, EXTENSIONS, NAMES } = require('../src/file-types.js');
+const {
+  fileInfo, openedInfo, fileKind, isSupported, isBinary, extensionOf, BINARY_EXTENSIONS, PLAIN_TEXT,
+} = require('../src/file-types.js');
 
 test('maps extensions to their preview kind, case-insensitively', () => {
   assert.equal(fileKind('/a/notes.md'), 'markdown');
@@ -55,9 +57,19 @@ test('extensionOf ignores dots in folder names and leading dots', () => {
   assert.equal(extensionOf('/x/a.b.Md'), 'md');
 });
 
-test('scripts/mdh accepts exactly the same extensions and names', () => {
+test('scripts/mdh refuses exactly the same binary extensions', () => {
   const script = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'mdh'), 'utf8');
-  const list = (name) => script.match(new RegExp(`^${name}="([^"]*)"`, 'm'))[1].split(/\s+/).sort();
-  assert.deepEqual(list('EXTENSIONS'), [...EXTENSIONS].sort());
-  assert.deepEqual(list('NAMES'), [...NAMES].sort());
+  const list = script.match(/^BINARY_EXTENSIONS="([^"]*)"/m)[1].split(/\s+/).sort();
+  assert.deepEqual(list, [...BINARY_EXTENSIONS].sort());
+});
+
+test('any other file is Plain Text once open; known binary types are refused by name', () => {
+  assert.deepEqual(openedInfo('/a/app.conf'), fileInfo('/a/app.conf')); // known types keep theirs
+  assert.deepEqual(openedInfo('/a/notes.whatever'), PLAIN_TEXT);
+  assert.deepEqual(openedInfo('/a/.bashrc'), PLAIN_TEXT);
+  assert.equal(PLAIN_TEXT.label, 'Plain Text');
+  assert.equal(openedInfo(null).kind, 'markdown');
+  for (const p of ['/a/logo.PNG', '/a/doc.pdf', '/a/x.zip']) assert.equal(isBinary(p), true, p);
+  for (const p of ['/a/notes', '/a/x.whatever', '/a/notes.md', null]) assert.equal(isBinary(p), false, String(p));
+  for (const ext of BINARY_EXTENSIONS) assert.equal(fileInfo(`/a/x.${ext}`), null, ext); // no overlap
 });

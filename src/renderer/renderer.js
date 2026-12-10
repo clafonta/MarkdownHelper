@@ -1633,7 +1633,7 @@
   // markdown / text: rendered Markdown in #preview. csv / tsv / json / svg: rendered into #preview
   // too. html: the page itself in a sandboxed iframe (no scripts, forms or popups; relative CSS and
   // images resolve against the file's folder). code: nothing to preview.
-  const { fileInfo } = window.FileTypes;
+  const { fileInfo, openedInfo } = window.FileTypes;
   const previewFrame = document.getElementById('preview-frame');
   const previewNone = document.getElementById('preview-none');
   const editorTitle = document.getElementById('editor-title');
@@ -1650,7 +1650,7 @@
 
   /** Sets up the panes for the document's type: editor title, preview, which controls apply. */
   function applyKind(filePath) {
-    const info = fileInfo(filePath) || fileInfo(null);
+    const info = openedInfo(filePath); // any other text file: Plain Text
     kind = info.kind;
     editorTitle.textContent = info.label;
     preview.hidden = kind === 'html' || kind === 'code';
@@ -2768,7 +2768,7 @@
   function makeTab(filePath, content, eol = '\n', { transient = false, mtime = null } = {}) {
     const tabHistory = window.UndoHistory.createHistory();
     tabHistory.reset(content, [0, 0]);
-    const needsTabs = fileInfo(filePath)?.tabs;
+    const needsTabs = openedInfo(filePath).tabs;
     return {
       id: newDocId(), // also names its recovery copy
       filePath,
@@ -3376,10 +3376,10 @@ ${base}<title>${escapeHtml(title)}</title>
     btn.dataset.path = node.path;
     btn.title = node.path;
     if (node.type === 'file' && !node.supported) {
-      // Shown so the folder's contents are complete, but Markdown Helper can't open it.
+      // Shown so the folder's contents are complete, but it isn't text (image, PDF…).
       btn.classList.add('is-unsupported');
       btn.setAttribute('aria-disabled', 'true');
-      btn.title = `${node.name} — Markdown Helper can't open this type of file`;
+      btn.title = `${node.name} — not a text file`;
     }
     btn.innerHTML = node.type === 'dir' ? CHEVRON : DOC_ICON;
     const label = document.createElement('span');
@@ -3885,7 +3885,7 @@ ${base}<title>${escapeHtml(title)}</title>
     const moved = tabsUnder(from);
     if (!moved.length) return;
     for (const tab of moved) tab.filePath = to + tab.filePath.slice(from.length);
-    if (moved.includes(doc) && fileInfo(doc.filePath)?.kind !== kind) { // e.g. .md → .txt keeps, .md → .json changes
+    if (moved.includes(doc) && openedInfo(doc.filePath).kind !== kind) { // e.g. .md → .txt keeps, .md → .json changes
       applyKind(doc.filePath);
       render();
     }

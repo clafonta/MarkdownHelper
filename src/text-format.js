@@ -31,7 +31,23 @@
     return tabs > spaces ? 'tab' : 'spaces';
   }
 
-  const api = { detectLineEnding, normalizeLineEndings, withLineEnding, detectIndent };
+  /**
+   * Whether bytes (a Uint8Array / Buffer, the whole file or just its start) are text Markdown
+   * Helper can edit: no NUL byte in the first 8 KB, and valid UTF-8 (a multi-byte character cut
+   * off at the end of a partial read is fine). Empty = text.
+   */
+  function looksLikeText(bytes) {
+    const head = bytes.subarray(0, 8192);
+    if (head.includes(0)) return false;
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const api = { detectLineEnding, normalizeLineEndings, withLineEnding, detectIndent, looksLikeText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextFormat = api;
 })(typeof window !== 'undefined' ? window : globalThis);

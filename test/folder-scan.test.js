@@ -52,6 +52,17 @@ test('skips hidden folders, node_modules and hidden files it cannot open; keeps 
   ]);
 });
 
+test('any other file is listed as openable when its contents are text', async () => {
+  const root = makeTree([]);
+  fs.writeFileSync(path.join(root, 'app.conf2'), 'key = value\n');
+  fs.writeFileSync(path.join(root, 'NOTES'), 'plain notes\n');
+  fs.writeFileSync(path.join(root, 'data.blob'), Buffer.from([1, 0, 2, 3]));
+  fs.writeFileSync(path.join(root, 'empty.whatever'), '');
+  fs.writeFileSync(path.join(root, 'fake.png'), 'not really an image'); // refused by its extension
+  const tree = await scanFolder(root);
+  assert.deepEqual(shape(tree.children), ['app.conf2', '(data.blob)', 'empty.whatever', '(fake.png)', 'NOTES']);
+});
+
 test('returns absolute paths', async () => {
   const root = makeTree(['sub/x.md']);
   const tree = await scanFolder(root);

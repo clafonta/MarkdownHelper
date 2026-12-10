@@ -5,8 +5,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { scanFolder } = require('./folder-scan');
 const { Vault } = require('./vault');
-const { DIALOG_FILTERS, extensionOf, isSupported } = require('./file-types');
-const { detectLineEnding, normalizeLineEndings, withLineEnding } = require('./text-format');
+const { DIALOG_FILTERS, extensionOf, isSupported, isBinary } = require('./file-types');
+const { detectLineEnding, normalizeLineEndings, withLineEnding, looksLikeText } = require('./text-format');
 
 const isMac = process.platform === 'darwin';
 const MIN_WIDTH = 720;
@@ -78,16 +78,20 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024; // the editor is a plain textarea; huge
 // Returns { filePath, content, eol, mtimeMs }: content always uses \n (as the textarea does);
 // `eol` is the file's own line ending, handed back on save so a Windows (CRLF) file stays CRLF;
 // `mtimeMs` lets the renderer notice when another program changes the file (file:stat).
+/** Known types open as they are; any other file only if its contents are text (else it's Plain Text). */
 async function readDocument(filePath) {
-  if (!isSupported(filePath)) {
+  const notText = () => {
     const ext = extensionOf(filePath);
-    throw new Error(ext ? `Markdown Helper can't open .${ext} files.` : "Markdown Helper can't open this type of file.");
-  }
+    return new Error(`${path.basename(filePath)} isn't a text file${ext ? ` (.${ext})` : ''}; Markdown Helper opens text files only.`);
+  };
+  if (isBinary(filePath)) throw notText();
   const { size, mtimeMs } = await fs.stat(filePath);
   if (size > MAX_FILE_BYTES) {
     throw new Error(`${path.basename(filePath)} is ${(size / 1048576).toFixed(0)} MB; Markdown Helper opens files up to 20 MB.`);
   }
-  const raw = await fs.readFile(filePath, 'utf8');
+  const bytes = await fs.readFile(filePath);
+  if (!isSupported(filePath) && !looksLikeText(bytes)) throw notText();
+  const raw = bytes.toString('utf8');
   app.addRecentDocument(filePath);
   return { filePath, content: normalizeLineEndings(raw), eol: detectLineEnding(raw), mtimeMs };
 }

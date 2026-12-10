@@ -3,33 +3,33 @@
 #
 #   mdh                 launch / focus Markdown Helper
 #   mdh notes.md        open notes.md (created empty if it doesn't exist yet)
+#   mdh app.conf        any text file, whatever its extension (or none): opens as Plain Text
 #   mdh docs/           show the folder's files in the sidebar
 #   mdh .               same, for the current folder
 #
+# Only binary files (images, PDFs, archives…) are refused.
 # Install (no admin needed): ln -s "$PWD/scripts/mdh" ~/.local/bin/mdh
 APP="Markdown Helper"
 
-# Must match src/file-types.js (test/file-types.test.js checks this).
-EXTENSIONS="md markdown mdown mkd mdx txt html htm csv tsv json svg mmd mermaid css js mjs cjs jsx ts mts cts tsx py rb go java swift sh bash zsh sql yaml yml toml ini cfg conf env xml log"
-NAMES="README LICENSE CHANGELOG .env .editorconfig Makefile makefile GNUmakefile Dockerfile .gitignore .gitattributes"
+# Must match BINARY_EXTENSIONS in src/file-types.js (test/file-types.test.js checks this).
+BINARY_EXTENSIONS="png jpg jpeg gif webp heic heif tif tiff bmp ico icns psd ai pdf doc docx xls xlsx ppt pptx pages numbers key odt ods odp rtfd zip gz tgz bz2 xz 7z rar tar dmg iso pkg jar mp3 m4a wav aac flac ogg mp4 m4v mov avi mkv webm woff woff2 ttf otf eot exe dll so dylib o a class pyc wasm sqlite db bin dat"
 
 [ $# -eq 0 ] && exec open -a "$APP"
 
-supported() {
+binary_name() {
   name=$(basename -- "$1")
-  case " $NAMES " in *" $name "*) return 0 ;; esac
   case "$name" in
     .*.*|[!.]*.*) ext=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]') ;;
     *) return 1 ;;
   esac
-  case " $EXTENSIONS " in *" $ext "*) return 0 ;; esac
+  case " $BINARY_EXTENSIONS " in *" $ext "*) return 0 ;; esac
   return 1
 }
 
 for f in "$@"; do
   [ -d "$f" ] && continue
-  if ! supported "$f"; then
-    echo "mdh: $f: Markdown Helper can't open this type of file" >&2
+  if binary_name "$f" || { [ -s "$f" ] && [ "$(file -b --mime-encoding -- "$f")" = binary ]; }; then
+    echo "mdh: $f: not a text file" >&2
     exit 1
   fi
 done

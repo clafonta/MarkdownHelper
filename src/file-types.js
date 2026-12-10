@@ -13,6 +13,10 @@
  *   mermaid  – the diagram (```mermaid blocks in Markdown are drawn too)
  *   code     – editable, no preview
  * `tabs: true` makes the Tab key insert a real tab (the format needs them).
+ *
+ * Any other file opens too if its contents are text (`looksLikeText` in text-format.js): it's
+ * "Plain Text" (PLAIN_TEXT, edited as-is, no preview). BINARY_EXTENSIONS are refused without
+ * reading them (images, PDFs, archives…).
  */
 (function (root) {
   const TYPES = [
@@ -53,6 +57,18 @@
     for (const name of type.names || []) BY_NAME.set(name, info);
   }
   const UNTITLED = { kind: 'markdown', label: 'Markdown', tabs: false };
+  const PLAIN_TEXT = { kind: 'code', label: 'Plain Text', tabs: false };
+
+  // Never text: refused by name, without sniffing (also keeps them greyed out in the sidebar).
+  const BINARY_EXTENSIONS = [
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'ico', 'icns', 'psd', 'ai',
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pages', 'numbers', 'key', 'odt', 'ods', 'odp', 'rtfd',
+    'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'tar', 'dmg', 'iso', 'pkg', 'jar',
+    'mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'mp4', 'm4v', 'mov', 'avi', 'mkv', 'webm',
+    'woff', 'woff2', 'ttf', 'otf', 'eot', 'exe', 'dll', 'so', 'dylib', 'o', 'a', 'class', 'pyc', 'wasm',
+    'sqlite', 'db', 'bin', 'dat',
+  ];
+  const BINARY = new Set(BINARY_EXTENSIONS);
 
   const baseName = (filePath) => String(filePath || '').split(/[\\/]/).pop();
 
@@ -69,15 +85,28 @@
     return BY_NAME.get(baseName(filePath)) || BY_EXT.get(extensionOf(filePath)) || null;
   }
 
+  /**
+   * fileInfo, with any other file as Plain Text: for a file that's open (or about to be saved), whose
+   * contents were already found to be text. No path = untitled Markdown.
+   */
+  const openedInfo = (filePath) => fileInfo(filePath) || PLAIN_TEXT;
+
   const fileKind = (filePath) => fileInfo(filePath)?.kind ?? null;
+  /** A known type (opens without looking inside). Others may still open: see `looksLikeText`. */
   const isSupported = (filePath) => !!filePath && fileInfo(filePath) !== null;
+  /** A type that's never text (by extension), so not worth reading to find out. */
+  const isBinary = (filePath) => !!filePath && !fileInfo(filePath) && BINARY.has(extensionOf(filePath));
 
   const EXTENSIONS = [...BY_EXT.keys()];
   const NAMES = [...BY_NAME.keys()];
 
   const exts = (...labels) => TYPES.filter((t) => labels.includes(t.label)).flatMap((t) => t.ext || []);
-  /** Filters for Electron's open/save dialogs. "All Files" lets name-only types (Makefile) be picked. */
+  /**
+   * Filters for Electron's open/save dialogs. "All Files" comes first: any text file opens, and a
+   * new file can be saved under any name (the '*' also stops macOS adding an extension).
+   */
   const DIALOG_FILTERS = [
+    { name: 'All Files', extensions: ['*'] },
     { name: 'Supported Files', extensions: EXTENSIONS },
     { name: 'Markdown', extensions: exts('Markdown', 'MDX') },
     { name: 'Text', extensions: exts('Text') },
@@ -85,10 +114,12 @@
     { name: 'Data (CSV, TSV, JSON)', extensions: exts('CSV', 'TSV', 'JSON') },
     { name: 'SVG Image', extensions: exts('SVG') },
     { name: 'Mermaid Diagram', extensions: exts('Mermaid') },
-    { name: 'All Files', extensions: ['*'] },
   ];
 
-  const api = { fileInfo, fileKind, isSupported, extensionOf, DIALOG_FILTERS, EXTENSIONS, NAMES };
+  const api = {
+    fileInfo, openedInfo, fileKind, isSupported, isBinary, extensionOf,
+    DIALOG_FILTERS, EXTENSIONS, NAMES, BINARY_EXTENSIONS, PLAIN_TEXT,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FileTypes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

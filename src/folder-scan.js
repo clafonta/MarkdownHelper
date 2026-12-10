@@ -1,7 +1,24 @@
 // Builds the sidebar's file tree for an opened folder (main process; Node only).
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { isSupported } = require('./file-types');
+const { isSupported, isBinary } = require('./file-types');
+const { looksLikeText } = require('./text-format');
+
+/** Whether the app can open a file: a known type, or (not a known binary type) text inside. */
+async function canOpen(full, name) {
+  if (isSupported(name)) return true;
+  if (isBinary(name)) return false;
+  let handle;
+  try {
+    handle = await fs.open(full, 'r');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(8192), 0, 8192, 0);
+    return looksLikeText(buffer.subarray(0, bytesRead));
+  } catch {
+    return false; // unreadable
+  } finally {
+    await handle?.close();
+  }
+}
 
 const SKIP_DIRS = new Set(['node_modules']);
 const MAX_DEPTH = 8;
@@ -11,8 +28,8 @@ const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true
 
 /**
  * Returns { name, path, children, truncated } for `root`: folders first, then files, each sorted
- * naturally. Every file is listed; `supported` says whether the app can open it (the sidebar greys
- * out the rest). Hidden folders, node_modules and hidden files it can't open are left out.
+ * naturally. Every file is listed; `supported` says whether the app can open it (a known type, or
+ * any other file whose first 8 KB are text; the sidebar greys out the rest). Hidden folders, node_modules and hidden files it can't open are left out.
  * `truncated` is set if MAX_FILES was hit.
  */
 async function scanFolder(root) {
@@ -33,9 +50,9 @@ async function scanFolder(root) {
       if (entry.isDirectory()) {
         if (!hidden && !SKIP_DIRS.has(entry.name)) folders.push({ name: entry.name, path: full });
       } else if (entry.isFile() || entry.isSymbolicLink()) {
-        const supported = isSupported(entry.name);
-        // Hidden files only show when we can open them (.gitignore, .env), not .DS_Store & co.
-        if (!hidden || supported) files.push({ name: entry.name, path: full, type: 'file', supported });
+        // Hidden files only show when they're a known type (.gitignore, .env), not .DS_Store & co.
+        if (hidden && !isSupported(entry.name)) continue;
+        files.push({ name: entry.name, path: full, type: 'file', supported: await canOpen(full, entry.name) });
       }
     }
     files.sort(byName);

@@ -7,7 +7,8 @@ Left pane: raw Markdown + an "Edit" menu button (formatting + text tools; same m
 + Copy. Optional left-most file sidebar (only while a folder is open: `mdh somefolder`, File → Open
 Folder…, or dropping a folder) listing all the folder's files, unsupported ones greyed out.
 Opens Markdown, text, HTML, CSV/TSV, JSON, SVG and common code/config files (list in
-`src/file-types.js`), up to 20 MB. Global header: title (left), open file name / "Edited" (center),
+`src/file-types.js`), and any other file whose contents are text, as "Plain Text" (no preview); up
+to 20 MB. Only binary files are refused. Global header: title (left), open file name / "Edited" (center),
 dark mode toggle (right).
 
 ## Commands
@@ -27,9 +28,15 @@ dark mode toggle (right).
 - `src/file-types.js` – UMD, shared by main (`require`) and renderer (`window.FileTypes`, loaded
   as `../file-types.js`). `TYPES` table (by extension or exact file name) → `fileInfo(path)` =
   `{ kind, label, tabs }`, kind ∈ `markdown|text|html|csv|tsv|json|svg|code` (no path = untitled
-  Markdown; unsupported = null). Single source of truth; `scripts/mdh` mirrors the lists and a test
-  fails if they drift. Adding a type = one row here (+ mdh), plus a preview only if it needs one.
-- `src/text-format.js` – UMD, shared: line-ending detect/normalize/restore, tab-vs-space detection.
+  Markdown; unknown = null). `openedInfo(path)` = the same, but an unknown (text) file is
+  `PLAIN_TEXT` (kind `code`, label "Plain Text"): use it for a document that's open. Any file
+  that isn't a known type opens if `looksLikeText` (text-format.js: no NUL in the first 8 KB +
+  valid UTF-8) says so: `readDocument` checks the whole file, folder-scan the first 8 KB.
+  `BINARY_EXTENSIONS` (`isBinary`) are refused without reading; `scripts/mdh` mirrors that list
+  (a test fails if they drift) and also refuses files `file --mime-encoding` calls binary.
+  Adding a type = one row here, plus a preview only if it needs one.
+- `src/text-format.js` – UMD, shared: line-ending detect/normalize/restore, tab-vs-space detection,
+  `looksLikeText(bytes)`.
 - `src/link-index.js` – UMD, shared (`window.LinkIndex`, loaded as `../link-index.js`): Obsidian-style
   links. `extractLinks(text)` (wikilinks + Markdown links to files, skipping code and front matter
   via `maskCode`), `parseWikilink`, `createResolver(files)` → `resolve` (wikilink target),
@@ -42,8 +49,9 @@ dark mode toggle (right).
   `vault:backlinks`, `vault:rename-prepare` (dialog; keeps the plan per window) and
   `vault:rename-apply` (`renamePlan` / `applyRename`, built on link-index's `rewriteForRename`).
 - `src/folder-scan.js` – `scanFolder(root)` → sidebar tree (Node only, main process). Lists all
-  files with a `supported` flag; skips hidden folders, `node_modules`, and hidden files we can't
-  open; depth/file-count capped. `readDocument` in main refuses unsupported and >20 MB files.
+  files with a `supported` flag (known type, or text inside); skips hidden folders,
+  `node_modules`, and hidden files of unknown types; depth/file-count capped. `readDocument` in
+  main refuses binary and >20 MB files.
 - `src/preload.js` – the only bridge (`window.markdownHelper`). Renderer is sandboxed with
   contextIsolation, so anything needing Node/Electron goes through IPC here.
 - `src/renderer/boot.js` – the only script in `<head>`: sets `data-platform` and `data-theme` on
@@ -93,8 +101,9 @@ dark mode toggle (right).
 - `scripts/vendor.js` – copies `node_modules/mermaid/dist/mermaid.min.js` and highlight.js (+ licenses) into
   `src/vendor/` (git-ignored) on postinstall / prestart / predist. mermaid is a **devDependency on
   purpose**: as a dependency electron-builder would pack its ~200 MB dependency tree into the app.
-- `scripts/mdh` – shell launcher (`open -a "Markdown Helper" …`); creates missing files, passes
-  folders through (the app shows them in the sidebar).
+- `scripts/mdh` – shell launcher (`open -a "Markdown Helper" …`); any text file whatever its
+  extension (binary refused); creates missing files, passes folders through (the app shows them
+  in the sidebar).
 
 ## Conventions
 
