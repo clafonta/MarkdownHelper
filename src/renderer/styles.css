@@ -994,6 +994,15 @@ body {
 .markdown-body hr { border: 0; height: 1px; background: var(--border); margin: 1.5em 0; }
 .markdown-body img { max-width: 100%; }
 .markdown-body input[type="checkbox"] { margin-right: 0.4em; }
+/* Checklist items (- [ ] …): no bullet, the box takes its place (as on GitHub), so a list that
+   mixes items and checklist items stays aligned. A loose list puts the box in a <p>. Numbered
+   checklist items keep their number (it means something): the box follows it. */
+.markdown-body ul > li:has(> input[type="checkbox"]:first-child),
+.markdown-body ul > li:has(> p:first-child > input[type="checkbox"]:first-child) { list-style: none; }
+.markdown-body ul > li > input[type="checkbox"]:first-child,
+.markdown-body ul > li > p:first-child > input[type="checkbox"]:first-child { margin: 0 0.45em 0 -1.45em; }
+.markdown-body li > input[type="checkbox"]:first-child,
+.markdown-body li > p:first-child > input[type="checkbox"]:first-child { vertical-align: -0.1em; }
 
 /* Diagram zoom: a Mermaid diagram full size over the panes (header stays visible). */
 .diagram-zoom {

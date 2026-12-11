@@ -231,7 +231,8 @@ dark mode toggle (right).
   `checked` property and attribute (Copy clones attributes). `setPreviewBlockType` gives new
   elements the replaced block's `data-block` and leaves the caret *inside* the last changed line
   (after the element, a repeat command finds no line); `assembleSource` keeps the file's own
-  trailing newlines.
+  trailing newlines. styles.css hides the bullet of `ul > li` checklist items (`:has`, the box
+  takes its place); numbered ones keep their number.
 - Code Block ▸ language: `codeBlockMenu` + `CODE_LANGUAGES` in main.js (in `formattingItems`, so
   both panes), commands `pre-lang:<id>` (`'pre-lang:'` = none; state `codeLanguage` from
   `T.codeLanguageAt` / the preview's `<code class="language-x">`). Editor: `setBlockType(…, 'pre',
