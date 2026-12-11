@@ -287,7 +287,19 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
   - collapses runs of spaces inside text, removes trailing spaces (keeping a two-space Markdown
     line break) and squeezes multiple blank lines into one
 
-  Code and tables are left alone by these.
+  Tables are left alone by these.
+
+  **Code blocks** are never reflowed, re-indented or re-spaced, whether selected or not (a
+  selection that starts inside a code block counts too). Inside them Clean Up only:
+  - replaces no-break and thin spaces with normal spaces and removes invisible characters
+  - turns curly quotes into straight ones (`“ ”` → `"`, `‘ ’` → `'`), `—` into `--`, `–` / `−`
+    into `-` and `…` into `...` (not in `markdown`, `text`, `diff` or unlabeled blocks, where
+    they may be meant)
+  - removes terminal prompts copied with commands: `$ `, `❯ `, `PS C:\> `, a `> ` continuation
+    after a line ending in `\`, and `>>> ` / `... ` in a Python session; output lines stay
+  - removes editor line numbers (`12  code`, `12 | code`, `12: code`) when every line has one
+    and they count up
+  - removes trailing spaces and squeezes multiple blank lines into one
 
   On a selection it then also removes vertical pipes (`|`, `│`), indentation and
   trailing padding, collapses double spaces into one, and rejoins wrapped lines into whole
@@ -298,7 +310,7 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
   lines otherwise start a new line, and table rows (two or more pipes, at least one after any
   leading ones) always stay on their own lines. Pipes at the start of a line used as a quote
   marker (`| quoted text`) are removed and the quoted lines rejoined. This step doesn't protect Markdown
-  structure, so a selected table loses its pipes and a nested list its indentation (Cmd+Z undoes it).
+  structure (except code blocks), so a selected table loses its pipes and a nested list its indentation (Cmd+Z undoes it).
 - **Format Tables** – repairs tables whose rows were merged onto one line and aligns every column.
   It also turns tables drawn for a terminal into Markdown tables: box drawing (`┌─┬─┐ │ ├─┼─┤`,
   also double `╔═╗`, heavy and rounded borders), ASCII `+----+----+` tables (MySQL) and psql's

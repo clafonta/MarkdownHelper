@@ -59,7 +59,12 @@ dark mode toggle (right).
   first paint depends on goes here, not in renderer.js (loaded last).
 - `src/renderer/` – loaded as classic `<script>` tags in this order:
   - `tools.js` – pure text transforms: `cleanUp` (Edit ▸ Clean Up: `cleanUpText` on the whole
-    document; on a selection `cleanUpText` then the blunt `quickScrub`), `joinLines`, `formatTables` (window.MarkdownTools). `formatTables` first runs
+    document; on a selection `cleanUpText` then the blunt `quickScrub` outside code blocks,
+    `scrubOutsideCode`). Code blocks are never reflowed: `cleanUpText` sends 'code' runs to
+    `cleanCodeRun` → `cleanCodeBody` (odd spaces / invisibles, smart punctuation except
+    `PROSE_LANGUAGES`, `withoutLineNumbers`, `withoutPrompts`, trailing spaces, blank runs).
+    applyTool passes `before` (text ahead of the selection) so `openFenceAtEnd` knows a
+    selection starts inside a fence. `joinLines`, `formatTables` (window.MarkdownTools). `formatTables` first runs
     `convertTerminalTables` (box-drawing / ASCII `+---+` / psql `---+---` tables → Markdown, blank
     line around; `isTableRule` needs no spaces + box chars or `+`, so `---` rules never match).
     `alignedToTable` (Edit ▸ Convert Aligned Columns to Table): space-aligned terminal output →

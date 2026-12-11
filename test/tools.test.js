@@ -310,9 +310,9 @@ test('cleanUpText fixes odd spaces, invisible characters, trailing spaces and ex
   assert.equal(cleanUpText(src), 'no break here\n\nhard break  \nnext line');
 });
 
-test('cleanUpText leaves code and tables alone', () => {
+test('cleanUpText leaves code and tables alone (only code\'s trailing spaces go)', () => {
   const src = '```\nkeep   this  \n```\n\n| a  | b |\n| -- | - |\n| 1  | 2 |';
-  assert.equal(cleanUpText(src), src);
+  assert.equal(cleanUpText(src), src.replace('this  ', 'this'));
 });
 
 // ---------- Convert to table ----------
@@ -424,3 +424,75 @@ test('cleanUp: whole document = safe fixes only; a selection is also scrubbed', 
   assert.equal(cleanUp(sel), quickScrub(cleanUpText(sel)));
   assert.equal(cleanUp(sel), 'wrapped terminal line that continues\n- a bullet');
 });
+
+describeCleanUpCode();
+function describeCleanUpCode() {
+  const { cleanUp } = require('../src/renderer/tools.js');
+  const F = '```';
+  const whole = (t) => cleanUp(t, { wholeDocument: true });
+  const block = (lang, body) => `${F}${lang}\n${body}\n${F}`;
+
+  test('Clean Up, code blocks: never reflowed, in a selection or the whole document', () => {
+    const doc = `Some  text\n\n${block('python', 'def f(x):\n    if x:   # check\n        return  1')}\n\nafter`;
+    const expected = `Some text\n\n${block('python', 'def f(x):\n    if x:   # check\n        return  1')}\n\nafter`;
+    assert.equal(whole(doc), expected);
+    assert.equal(cleanUp(doc), expected);
+  });
+
+  test('Clean Up, code blocks: invisible / no-break characters, trailing spaces, blank runs', () => {
+    const nb = '\u00A0';
+    const body = `def f():\u200B   \n${nb}${nb}${nb}${nb}return 1\t\n\n\n\nx = 2`;
+    assert.equal(whole(block('python', body)), block('python', 'def f():\n    return 1\n\nx = 2'));
+  });
+
+  test('Clean Up, code blocks: smart quotes and dashes, except in prose blocks', () => {
+    const body = 'print(\u201Chello\u201D, \u2018x\u2019)\ncurl \u2014silent \u2013v 5\u22121 \u2026';
+    assert.equal(whole(block('python', body)), block('python', 'print("hello", \'x\')\ncurl --silent -v 5-1 ...'));
+    assert.equal(whole(block('bash', '')), block('bash', '')); // empty block is fine
+    const prose = 'He said \u201Chi\u201D \u2014 twice';
+    assert.equal(whole(block('markdown', prose)), block('markdown', prose));
+    assert.equal(whole(block('', prose)), block('', prose));
+  });
+
+  test('Clean Up, code blocks: shell prompts and continuation lines', () => {
+    const body = '$ npm install \\\n>   --save-dev x\nadded 1 package\n$ ls -la\n❯ git status\nPS C:\\work> dir';
+    assert.equal(whole(block('bash', body)),
+      block('bash', 'npm install \\\n  --save-dev x\nadded 1 package\nls -la\ngit status\ndir'));
+    // "> " without a continued command, and $variables, stay.
+    const keep = 'echo hi > out.txt\n> not a continuation\n$x = 1;';
+    assert.equal(whole(block('php', keep)), block('php', keep));
+  });
+
+  test('Clean Up, code blocks: Python session prompts, only in a session', () => {
+    assert.equal(whole(block('python', '>>> def f():\n...     return 1\n...\n>>> f()\n1')),
+      block('python', 'def f():\n    return 1\n\nf()\n1'));
+    const rest = 'def f(*args):\n    ...';
+    assert.equal(whole(block('python', rest)), block('python', rest)); // Ellipsis, no >>> anywhere
+  });
+
+  test('Clean Up, code blocks: consecutive line numbers are removed with their gutter', () => {
+    assert.equal(whole(block('js', ' 9  function f() {\n10    return 1;\n11  }')),
+      block('js', 'function f() {\n  return 1;\n}'));
+    assert.equal(whole(block('', '1 | a = 1\n2 | b = 2')), block('', 'a = 1\nb = 2'));
+    assert.equal(whole(block('py', '1: x = 1\n2:\n3: y = 2')), block('py', 'x = 1\n\ny = 2'));
+    // A gap is fine where the blank line had no number.
+    assert.equal(whole(block('py', '1 x = 1\n\n3 y = 2')), block('py', 'x = 1\n\ny = 2'));
+    // Numbers that are data, not a gutter, stay.
+    for (const keep of ['200 OK\n404 Not Found', '1 apple\n1 banana', '3 x\n2 y', '42 is the answer']) {
+      assert.equal(whole(block('', keep)), block('', keep), keep);
+    }
+  });
+
+  test('Clean Up, code blocks: a selection that starts inside a block knows it is code', () => {
+    const before = `Intro\n\n${F}bash\n$ echo one\n`;
+    const selected = '$ echo   two\n```\n\nwrapped  line\nthat continues';
+    assert.equal(cleanUp(selected, { before }), 'echo   two\n```\n\nwrapped line that continues');
+    // Without a fence open before it, the same text is prose.
+    assert.equal(cleanUp('$ echo   two', { before: 'Intro\n' }), '$ echo two');
+  });
+
+  test('Clean Up, code blocks: several blocks and an indented block, text between scrubbed', () => {
+    const doc = `│ intro that\n│ wraps\n\n${block('js', 'a( )')}\n${block('sh', '$ ls')}\n\nmid  text\n\n    indented\u00A0code   \n\nend`;
+    assert.equal(cleanUp(doc), `intro that wraps\n\n${block('js', 'a( )')}\n${block('sh', 'ls')}\n\nmid text\n\n    indented code\n\nend`);
+  });
+}

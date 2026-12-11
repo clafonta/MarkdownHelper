@@ -640,6 +640,126 @@
   const INVISIBLE = /[​⁠﻿­]/g; // zero-width space, word joiner, BOM, soft hyphen
   const ODD_SPACES = /[     ]/g; // no-break, figure, thin and hair spaces
 
+  // ---------- Clean Up inside code blocks ----------
+  // Code is never reflowed, re-indented or re-spaced; only what pasting from a web page, Word,
+  // Slack or a terminal breaks is fixed.
+
+  // Typographic characters that aren't code (Word / Slack "smart" punctuation).
+  const SMART_PUNCTUATION = [
+    [/[\u201C\u201D\u201E\u201F]/g, '"'], [/[\u2018\u2019\u201A\u201B]/g, "'"],
+    [/\u2014/g, '--'], [/[\u2013\u2212]/g, '-'], [/\u2026/g, '...'],
+  ];
+  // Blocks whose text is prose, where curly quotes may be meant; prompts are left alone in these too.
+  const PROSE_LANGUAGES = new Set(['', 'markdown', 'md', 'text', 'txt', 'plaintext', 'diff', 'patch']);
+
+  /**
+   * Editor line numbers copied with the code ("12  return x", "12 | return x", "12: return x"):
+   * removed when every line has one and they count up (a gap only where there's a blank line),
+   * then the gutter's indentation is removed. Returns null if the lines aren't numbered.
+   */
+  function withoutLineNumbers(body) {
+    const NUMBERED = /^\s*(\d{1,6})(?:[ \t]*[:|](?=\s|$)|(?=\s|$))/;
+    let prev = null;
+    let gap = 0;
+    let numbered = 0;
+    const stripped = [];
+    for (const line of body) {
+      if (!line.trim()) { gap += 1; stripped.push(''); continue; }
+      const m = line.match(NUMBERED);
+      if (!m) return null;
+      const n = Number(m[1]);
+      if (prev !== null && (n <= prev || n - prev > gap + 1)) return null;
+      prev = n;
+      gap = 0;
+      numbered += 1;
+      stripped.push(line.slice(m[0].length));
+    }
+    if (numbered < 2) return null;
+    const indents = stripped.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length);
+    const common = Math.min(...indents);
+    return stripped.map((l) => (l.trim() ? l.slice(common) : ''));
+  }
+
+  /**
+   * Terminal prompts copied with the commands: "$ " (and a "> " continuation after a line ending
+   * in \), "❯ ", "PS C:\> "; a Python session's ">>> " / "... ". Output lines are kept.
+   */
+  function withoutPrompts(body) {
+    const SHELL = /^\s*(?:\$|❯|PS [^>\n]*>)(?: |$)/;
+    const REPL = /^\s*(?:>>>|\.\.\.)(?: |$)/;
+    const repl = body.some((l) => /^\s*>>>(?: |$)/.test(l));
+    let continues = false;
+    return body.map((line) => {
+      let out = line;
+      if (SHELL.test(line)) out = line.replace(SHELL, '');
+      else if (continues && /^\s*> /.test(line)) out = line.replace(/^\s*> /, '');
+      else if (repl && REPL.test(line)) out = line.replace(REPL, '');
+      else { continues = false; return line; }
+      continues = /\\$/.test(out.trimEnd());
+      return out;
+    });
+  }
+
+  /**
+   * One code block's lines (without its fences). Returns one entry per line: the new text, or
+   * null for a line to drop (repeated blank lines). `indented`: a 4-space indented block, whose
+   * indentation is the block marker, so line numbers and prompts aren't touched.
+   */
+  function cleanCodeBody(body, { language = '', indented = false } = {}) {
+    let lines = body.map((line) => {
+      let out = line.replace(ODD_SPACES, ' ').replace(INVISIBLE, '').replace(/\s+$/, '');
+      if (!PROSE_LANGUAGES.has(language)) for (const [from, to] of SMART_PUNCTUATION) out = out.replace(from, to);
+      return out;
+    });
+    if (!indented) {
+      lines = withoutLineNumbers(lines) || lines;
+      if (!PROSE_LANGUAGES.has(language)) lines = withoutPrompts(lines);
+    }
+    return lines.map((line, i) => (!line.trim() && i > 0 && !lines[i - 1].trim() ? null : line));
+  }
+
+  /**
+   * The lines of a run of 'code' lines (fenced blocks, fences included, or an indented block):
+   * one entry per line, new text or null to drop.
+   */
+  function cleanCodeRun(lines) {
+    const out = [];
+    let fence = null;
+    let language = '';
+    let body = [];
+    const flush = (opts) => { out.push(...cleanCodeBody(body, opts)); body = []; };
+    for (const line of lines) {
+      if (fence) {
+        if (closesFence(line, fence)) {
+          flush({ language });
+          out.push(line.replace(/\s+$/, ''));
+          fence = null;
+        } else body.push(line);
+        continue;
+      }
+      const open = line.match(FENCE);
+      if (open) {
+        flush({ indented: true }); // an indented block right before it
+        fence = open[1];
+        language = line.slice(line.indexOf(fence) + fence.length).trim().split(/\s/)[0].toLowerCase();
+        out.push(line.replace(/\s+$/, ''));
+      } else body.push(line);
+    }
+    flush(fence ? { language } : { indented: true }); // an unclosed fence runs to the end
+    return out;
+  }
+
+  /** The fence line a code block opened before `text`'s end and hasn't closed, or null. */
+  function openFenceAtEnd(text) {
+    let opener = null;
+    for (const line of text.split('\n')) {
+      if (opener) {
+        if (closesFence(line, opener.match(FENCE)[1])) opener = null;
+      } else if (FENCE.test(line)) opener = line;
+    }
+    return opener;
+  }
+
   /**
    * Fixes the usual mess in text pasted from PDFs, Word and e-mail, leaving code alone:
    *  - rejoins words hyphenated across a line break (exam-/ple → example)
@@ -647,6 +767,7 @@
    *  - replaces no-break / thin spaces with normal spaces and drops invisible characters
    *  - collapses runs of spaces inside text (not indentation, tables or code)
    *  - removes trailing spaces (except a two-space Markdown line break) and extra blank lines
+   * Code blocks get `cleanCodeRun` instead (never reflowed).
    */
   function cleanUpText(text, { wholeDocument = false } = {}) {
     const lines = text.split('\n');
@@ -665,14 +786,26 @@
       else keep[i + 1] = false;
     }
 
+    // Code runs are cleaned as a whole (fences, language, line numbers span lines).
+    const code = new Map();
+    for (let i = 0; i < lines.length; i += 1) {
+      if (types[i] !== 'code') continue;
+      let end = i;
+      while (end + 1 < lines.length && types[end + 1] === 'code') end += 1;
+      cleanCodeRun(lines.slice(i, end + 1)).forEach((line, k) => code.set(i + k, line));
+      i = end;
+    }
+
     const out = [];
     let blankRun = 0;
     lines.forEach((raw, i) => {
       if (!keep[i]) return;
       const type = types[i];
       if (type === 'code' || type === 'frontmatter') {
+        const line = type === 'code' ? code.get(i) : raw;
+        if (line === null) return;
         blankRun = 0;
-        out.push(raw);
+        out.push(line);
         return;
       }
       let line = raw.replace(ODD_SPACES, ' ').replace(INVISIBLE, '');
@@ -1396,13 +1529,44 @@
     return result;
   }
 
+  /** `quickScrub` on everything but code blocks, each stretch of text separately. */
+  function scrubOutsideCode(text) {
+    const lines = text.split('\n');
+    const types = classifyLines(lines);
+    const out = [];
+    for (let i = 0; i < lines.length;) {
+      const isCode = types[i] === 'code';
+      let end = i;
+      while (end + 1 < lines.length && (types[end + 1] === 'code') === isCode) end += 1;
+      const run = lines.slice(i, end + 1);
+      if (isCode) out.push(...run);
+      else {
+        const first = run.findIndex((l) => l.trim());
+        if (first === -1) out.push(...run.slice(0, 1)); // blank lines between blocks: one
+        else {
+          const last = run.length - 1 - [...run].reverse().findIndex((l) => l.trim());
+          if (first > 0) out.push('');
+          out.push(...quickScrub(run.slice(first, last + 1).join('\n')).split('\n'));
+          if (last < run.length - 1) out.push('');
+        }
+      }
+      i = end + 1;
+    }
+    return out.join('\n');
+  }
+
   /**
-   * Edit ▸ Clean Up: the whole document gets `cleanUpText` only (it keeps tables, lists and
-   * code); a selection gets `cleanUpText` and then `quickScrub` (pipes, indentation, wrapped lines).
+   * Edit ▸ Clean Up. Whole document: `cleanUpText` (keeps tables and lists). Selection: that,
+   * then `quickScrub` (pipes, indentation, wrapped lines) everywhere except code blocks. Code
+   * blocks only get `cleanCodeRun`'s fixes. `before` = the document before the selection, so a
+   * selection starting inside a code block is known to be code.
    */
-  function cleanUp(text, { wholeDocument = false } = {}) {
-    const cleaned = cleanUpText(text, { wholeDocument });
-    return wholeDocument ? cleaned : quickScrub(cleaned);
+  function cleanUp(text, { wholeDocument = false, before = '' } = {}) {
+    const opener = wholeDocument ? null : openFenceAtEnd(before);
+    const input = opener === null ? text : `${opener}\n${text}`;
+    const cleaned = cleanUpText(input, { wholeDocument });
+    const result = wholeDocument ? cleaned : scrubOutsideCode(cleaned);
+    return opener === null ? result : result.slice(result.indexOf('\n') + 1);
   }
 
   const api = {

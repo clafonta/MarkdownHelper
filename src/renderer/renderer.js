@@ -2059,7 +2059,7 @@
    * With `wholeLines`, a selection is widened to full lines first (needed for line-based tools).
    * With `block`, no selection means the paragraph around the cursor (lines up to the nearest
    * blank lines) instead of the whole document.
-   * The transform gets `{ wholeDocument }` as its second argument.
+   * The transform gets `{ wholeDocument, before }` (before = the text ahead of the selection).
    */
   function applyTool(transform, { wholeLines = false, block = false, selectionOnly = false } = {}) {
     const { value } = editor;
@@ -2083,7 +2083,7 @@
         const lineEnd = value.indexOf('\n', e > s && value[e - 1] === '\n' ? e - 1 : e);
         e = lineEnd === -1 ? value.length : lineEnd;
       }
-      const out = transform(value.slice(s, e), { wholeDocument: false });
+      const out = transform(value.slice(s, e), { wholeDocument: false, before: value.slice(0, s) });
       replaceRange(s, e, out);
       editor.setSelectionRange(s, s + out.length);
     }
