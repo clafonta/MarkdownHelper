@@ -229,7 +229,7 @@ The preview of Markdown and text files is editable too: click into it and type, 
 on the left updates as you go.
 
 - **Right-click** for a formatting menu: Bold, Italic, Strikethrough, Inline Code, and for the
-  paragraph Normal Text, Heading 1–3, Bulleted / Numbered List, Quote and Code Block. Each item
+  paragraph Normal Text, Heading 1–3, Bulleted / Numbered List, Checklist, Quote and Code Block. Each item
   shows the Markdown it writes (`**text**`, `# Heading`, `> text` …), a checkmark shows what's
   already applied (pick it again to remove it), and right-clicking a word with nothing selected
   selects that word.
@@ -267,13 +267,20 @@ The **Edit** button in the editor header, and **right-click** in the editor, ope
 
 **Formatting** (Markdown and text files): the same items as the preview's right-click menu —
 Bold, Italic, Strikethrough, Inline Code, and Normal Text, Heading 1–3, Bulleted / Numbered
-List, Quote, Code Block for the line(s) you're on (a paragraph as a whole if nothing is
+List, Checklist, Quote, Code Block for the line(s) you're on (a paragraph as a whole if nothing is
 selected), and the Table submenu (Insert Table… with a size grid; in a table: insert / delete rows and columns,
 column alignment). Checkmarks show what's already applied; picking it again removes it. What
 changed lights up for a moment. **Code Block** is a submenu: No Language, or a language (CSS,
 JavaScript, Python, SQL, …) written after the fence (```` ```css ````); inside a code block it
 changes that block's language (Normal Text turns it back into text). The preview colors code
 blocks by their language, in light and dark mode; blocks without one stay plain. Shortcuts: Cmd+B, Cmd+I, Shift+Cmd+X, Cmd+E.
+
+**Checklists** (task lists, `- [ ] item` / `- [x] done`, as on GitHub, GitLab and Obsidian):
+**Checklist** turns the line(s) into unticked items. **Check / Uncheck** (**Cmd+L**, in either
+pane) ticks the items at the cursor or in the selection, or unticks them when they're all ticked
+already; on a line that isn't a checklist item yet it makes it one (a bullet or number keeps its
+marker, plain text gets `- [ ] `). Boxes can also be clicked in the preview, and Enter on a
+checklist item starts a new unticked one.
 
 **Text tools:**
 

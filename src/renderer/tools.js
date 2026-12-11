@@ -1054,7 +1054,7 @@
     if (kind === 'code') return 'pre';
     if (kind === 'table') return 'table';
     if (kind === 'heading') return `h${Math.min(3, line.match(/#+/)[0].length)}`;
-    if (kind === 'list') return /^\s*\d/.test(line) ? 'ol' : 'ul';
+    if (kind === 'list') return TASK_ITEM.test(line) ? 'task' : /^\s*\d/.test(line) ? 'ol' : 'ul';
     if (kind === 'quote') return 'blockquote';
     return 'p';
   }
@@ -1076,6 +1076,13 @@
   /** A code language as it may follow a fence: one word, no backticks (they'd end the fence). */
   const cleanLanguage = (language) => String(language || '').trim().split(/\s+/)[0].replace(/`/g, '');
 
+  // A task-list item: quote markers / indent, list marker, spaces, [ ] or [x], then a space or the end.
+  const TASK_ITEM = /^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+)\[([ xX])\](?=\s|$)/;
+  // Any other list item: everything up to its content.
+  const LIST_PREFIX = /^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+)/;
+  // Quote markers and indentation in front of plain text.
+  const PLAIN_PREFIX = /^((?:\s*>)*\s*)/;
+
   const BLOCK_PREFIX = /^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/;
   const stripBlockPrefix = (line) => {
     let out = line;
@@ -1085,7 +1092,8 @@
 
   /**
    * Makes the selected lines (no selection: the paragraph or line at the cursor) one paragraph
-   * type: 'p' (plain text), 'h1'–'h3', 'ul', 'ol', 'blockquote' or 'pre' (fenced code). Picking
+   * type: 'p' (plain text), 'h1'–'h3', 'ul', 'ol', 'task' (- [ ] checklist), 'blockquote' or
+   * 'pre' (fenced code). Picking
    * the type they already have turns it back into plain text. Returns { text, start, end }.
    *
    * `language` (only with 'pre'; '' = none) labels the fence (```css). Inside a fenced block it
@@ -1130,6 +1138,7 @@
         out = [`${'#'.repeat(Number(target[1]))} ${filled.map((l) => l.trim()).join(' ')}`];
         break;
       case 'ul': out = content.map((l) => (l.trim() ? `- ${l.trim()}` : l)); break;
+      case 'task': out = content.map((l) => (l.trim() ? `- [ ] ${l.trim()}` : l)); break;
       case 'ol': out = content.map((l) => (l.trim() ? `${(number += 1)}. ${l.trim()}` : l)); break;
       case 'blockquote': out = content.map((l) => (l.trim() ? `> ${l}` : '>')); break;
       case 'pre': {
@@ -1148,6 +1157,49 @@
     return start === end
       ? { text: result, start: from + block.length, end: from + block.length }
       : { text: result, start: from, end: from + block.length };
+  }
+
+  /**
+   * ⌘L: ticks or unticks the checklist items in the selection (no selection: the cursor's line).
+   * If every selected line is already a task, they're all ticked, or all unticked when every one
+   * already is. Lines that aren't tasks become one first (unticked): a list item gets a box after
+   * its marker, plain text becomes `- [ ] text` (inside a quote too). Code, tables, headings and
+   * blank lines are left alone. Returns { text, start, end }, or null when nothing changes.
+   */
+  function toggleTask(text, start, end) {
+    const lines = text.split('\n');
+    const first = lineIndexAt(text, start);
+    const last = lineIndexAt(text, end > start && text[end - 1] === '\n' ? end - 1 : end);
+    const kinds = classifyLines(lines);
+    const rows = [];
+    for (let i = first; i <= last; i += 1) {
+      if (lines[i].trim() && !['code', 'table', 'heading', 'frontmatter', 'refdef'].includes(kinds[i])) rows.push(i);
+    }
+    if (!rows.length) return null;
+    const tasks = rows.map((i) => lines[i].match(TASK_ITEM));
+    const allTasks = tasks.every(Boolean);
+    const tick = allTasks && tasks.some((m) => m[2] === ' ') ? 'x' : ' ';
+    // Each change is an insertion or replacement at one point; move the selection with it.
+    const edits = []; // { at, removed, inserted } in the original text
+    rows.forEach((i, k) => {
+      const at = lineOffset(lines, i);
+      const task = tasks[k];
+      if (allTasks) {
+        if (task[2] !== tick && !(tick === 'x' && task[2] === 'X')) {
+          edits.push({ at: at + task[1].length + 1, removed: 1, inserted: tick });
+        }
+        return;
+      }
+      if (task) return; // already a task: stays as it is while the others become one
+      const list = lines[i].match(LIST_PREFIX);
+      if (list) edits.push({ at: at + list[1].length, removed: 0, inserted: '[ ] ' });
+      else edits.push({ at: at + lines[i].match(PLAIN_PREFIX)[1].length, removed: 0, inserted: '- [ ] ' });
+    });
+    if (!edits.length) return null;
+    let result = text;
+    for (const e of [...edits].reverse()) result = result.slice(0, e.at) + e.inserted + result.slice(e.at + e.removed);
+    const move = (p) => edits.reduce((q, e) => (p >= e.at + e.removed ? q + e.inserted.length - e.removed : q), p);
+    return { text: result, start: move(start), end: move(end) };
   }
 
   // ---------- Tables in the editor (insert / delete rows and columns, column alignment) ----------
@@ -1571,7 +1623,7 @@
 
   const api = {
     quickScrub, joinLines, formatTables, changeCase, cleanUpText, cleanUp, toTable, alignedToTable, toggleEmphasis, toggleInline,
-    inlineStylesAt, blockTypeAt, codeLanguageAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
+    inlineStylesAt, blockTypeAt, codeLanguageAt, setBlockType, toggleTask, tableAt, tableEdit, insertTable, continueList, indentLines,
     delimitedToMarkdown, markdownTableToCsv,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -816,7 +816,9 @@
       out += b.raw;
       skipSpace = !!b.removed;
     }
-    return out;
+    // Merging or removing blocks can move a blank line to the end: the file keeps its own ending.
+    const ending = previewBlocks.map((b) => b.token.raw).join('').match(/\n*$/)[0];
+    return out.trim() ? out.replace(/\n*$/, ending) : out;
   }
 
   /** Writes the source without moving focus out of the preview (and without an undo step). */
@@ -903,7 +905,7 @@
   let flashNextChange = false;
   let applyingFormat = false; // our own commands may use input types we otherwise block
 
-  const PREVIEW_SHORTCUTS = { b: 'bold', i: 'italic', e: 'code', 'shift+x': 'strike' };
+  const PREVIEW_SHORTCUTS = { b: 'bold', i: 'italic', e: 'code', 'shift+x': 'strike', l: 'toggle-task' };
   preview.addEventListener('keydown', (e) => {
     if (!isPreviewEditable() || !e.metaKey || e.ctrlKey || e.altKey) return;
     const key = (e.shiftKey ? 'shift+' : '') + e.key.toLowerCase();
@@ -932,7 +934,7 @@
     let block = 'p';
     if (inPre) block = 'pre';
     else if (heading) block = heading.tagName.toLowerCase().replace(/^h[4-6]$/, 'h3');
-    else if (li) block = li.parentElement.tagName === 'OL' ? 'ol' : 'ul';
+    else if (li) block = taskBox(li) ? 'task' : li.parentElement.tagName === 'OL' ? 'ol' : 'ul';
     else if (el.closest('blockquote')) block = 'blockquote';
     const cell = el.closest('td, th');
     let table = null;
@@ -1219,7 +1221,8 @@
   function linesOf(el) {
     const tag = el.tagName;
     if (tag === 'UL' || tag === 'OL') {
-      return [...el.children].filter((c) => c.tagName === 'LI').map((li) => ({ el: li, type: tag.toLowerCase(), container: el }));
+      return [...el.children].filter((c) => c.tagName === 'LI')
+        .map((li) => ({ el: li, type: taskBox(li) ? 'task' : tag.toLowerCase(), container: el }));
     }
     if (tag === 'BLOCKQUOTE') return [...el.children].map((c) => ({ el: c, type: 'blockquote', container: el }));
     if (tag === 'PRE') return [{ el, type: 'pre', container: null }];
@@ -1251,6 +1254,53 @@
     return clean ? `language-${clean}` : '';
   };
 
+  /** The checkbox a checklist item (li) starts with, directly or in its first paragraph, or null. */
+  function taskBox(li) {
+    let node = li.firstChild;
+    while (node && node.nodeType === 3 && !node.nodeValue.trim()) node = node.nextSibling;
+    if (node?.tagName === 'P') return taskBox(node);
+    return node?.tagName === 'INPUT' && node.type === 'checkbox' ? node : null;
+  }
+
+  function newTaskBox(checked) {
+    const box = make('input');
+    box.type = 'checkbox';
+    box.checked = checked;
+    box.toggleAttribute('checked', checked); // Copy clones attributes, not state
+    return box;
+  }
+
+  /** An item's contents without its leading checkbox (and the space after it). */
+  function withoutTaskBox(nodes) {
+    const i = nodes.findIndex((n) => n.nodeType !== 3 || n.nodeValue.trim());
+    if (nodes[i]?.tagName !== 'INPUT' || nodes[i].type !== 'checkbox') return nodes;
+    const rest = nodes.slice(i + 1);
+    if (rest[0]?.nodeType === 3) rest[0] = document.createTextNode(rest[0].nodeValue.replace(/^\s+/, ''));
+    return rest;
+  }
+
+  /**
+   * ⌘L in the preview: ticks the selected checklist items (unticks them when all are ticked);
+   * if any selected line isn't a checklist item, they all become one (unticked).
+   */
+  function togglePreviewTask() {
+    const sel = getSelection();
+    if (!sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const picked = [...preview.children]
+      .filter((el) => range.intersectsNode(el) && BLOCK_TYPES.has(el.tagName) && el.isContentEditable)
+      .flatMap(linesOf).filter((l) => range.intersectsNode(l.el));
+    if (!picked.length) return;
+    if (picked.some((l) => l.type !== 'task')) { setPreviewBlockType('task', { keepTasks: true }); return; }
+    const boxes = picked.map((l) => taskBox(l.el));
+    const tick = boxes.some((b) => !b.checked);
+    for (const box of boxes) {
+      box.checked = tick;
+      box.toggleAttribute('checked', tick);
+    }
+    syncFromPreview(boxes[0], 'formatBlock');
+  }
+
   /** New elements of `type` holding the given lines' contents. */
   function buildLines(type, lines, language = '') {
     if (type === 'pre') {
@@ -1258,25 +1308,27 @@
       pre.append(make('code', languageClass(language), lines.map((l) => l.el.innerText.replace(/\n$/, '')).join('\n')));
       return [pre];
     }
-    // A code block's lines each become a line of their own (as plain text).
+    // A code block's lines each become a line of their own (as plain text). A checklist item's
+    // box isn't content: it's dropped (a new checklist gets new boxes).
     const contents = lines.flatMap((l) => (l.type === 'pre'
       ? l.el.textContent.replace(/^\n/, '').replace(/\n$/, '').split('\n').map((t) => [document.createTextNode(t)])
-      : [[...l.el.childNodes]]));
+      : [withoutTaskBox([...l.el.childNodes])]));
     const wrap = (tag, nodes) => {
       const el = make(tag);
       el.append(...(nodes.length ? nodes : [make('br')]));
       return el;
     };
     if (type === 'ul' || type === 'ol') return [wrap(type, contents.map((c) => wrap('li', c)))];
+    if (type === 'task') return [wrap('ul', contents.map((c) => wrap('li', [newTaskBox(false), document.createTextNode(' '), ...c])))];
     if (type === 'blockquote') return [wrap('blockquote', contents.map((c) => wrap('p', c)))];
     return contents.map((c) => wrap(type, c)); // p, h1–h3
   }
 
   /**
-   * Makes the selected lines (or the line at the cursor) `target`: 'p' | 'h1'–'h3' | 'ul' | 'ol' |
+   * Makes the selected lines (or the line at the cursor) `target`: 'p' | 'h1'–'h3' | 'ul' | 'ol' | 'task' |
    * 'blockquote' | 'pre'. If they all already are, they become normal text instead.
    */
-  function setPreviewBlockType(target, { language } = {}) {
+  function setPreviewBlockType(target, { language, keepTasks = false } = {}) {
     const sel = getSelection();
     if (!sel.rangeCount) return;
     const range = sel.getRangeAt(0);
@@ -1313,15 +1365,32 @@
       const first = lines.indexOf(mine[0]);
       const last = lines.indexOf(mine[mine.length - 1]);
       const made = buildLines(type, mine, language);
+      // The new elements replace this block's Markdown: same token, so they don't join the block
+      // before them (its blank line would move after them).
+      if (blocks[0].dataset.block !== undefined) for (const el of made) el.dataset.block = blocks[0].dataset.block;
+      if (keepTasks && type === 'task') { // ⌘L on a mix: items that were checklist items keep their tick
+        mine.forEach((l, k) => {
+          const box = l.type === 'task' && taskBox(l.el)?.checked && made[0].children[k] && taskBox(made[0].children[k]);
+          if (box) { box.checked = true; box.setAttribute('checked', ''); }
+        });
+      }
       created.push(...made);
       blocks[0].before(...regroup(lines.slice(0, first)), ...made, ...regroup(lines.slice(last + 1)));
       for (const el of blocks) el.remove();
     });
-    // Select what changed (with the cursor at its end if there was no selection).
+    // Select what changed; with no selection, the cursor goes to the end of the last line's text
+    // (inside it, not after the element: there the next command would find no line to act on).
     const r = document.createRange();
     r.setStartBefore(created[0]);
     r.setEndAfter(created[created.length - 1]);
-    if (sel.isCollapsed) r.collapse(false);
+    if (sel.isCollapsed) {
+      let line = created[created.length - 1];
+      if (line.tagName === 'UL' || line.tagName === 'OL' || line.tagName === 'BLOCKQUOTE') line = line.lastElementChild || line;
+      if (line.tagName === 'PRE') line = line.querySelector('code') || line;
+      r.selectNodeContents(line);
+      if (line.lastChild?.tagName === 'BR') r.setEndBefore(line.lastChild); // an empty line's placeholder
+      r.collapse(false);
+    }
     sel.removeAllRanges();
     sel.addRange(r);
     syncFromPreview(created[0], 'formatBlock'); // direct DOM changes: no input event
@@ -1363,9 +1432,10 @@
         case 'italic': document.execCommand('italic'); break;
         case 'strike': document.execCommand('strikeThrough'); break;
         case 'code': toggleInlineCode(); break;
+        case 'toggle-task': togglePreviewTask(); break;
         default:
           if (command.startsWith('pre-lang:')) setPreviewBlockType('pre', { language: command.slice(9) });
-          else setPreviewBlockType(command); // p, h1–h3, ul, ol, blockquote, pre
+          else setPreviewBlockType(command); // p, h1–h3, ul, ol, task, blockquote, pre
       }
     } finally {
       applyingFormat = false;
@@ -1990,14 +2060,14 @@
       }
       return;
     }
-    // Same shortcuts as the preview (Markdown & text only): bold, italic, strikethrough, code.
+    // Same shortcuts as the preview (Markdown & text only): bold, italic, strikethrough, code, ⌘L checkbox.
     const shortcut = EDITOR_SHORTCUTS[(e.shiftKey ? 'shift+' : '') + e.key.toLowerCase()];
     if (e.metaKey && !e.ctrlKey && !e.altKey && shortcut && markdownTools) {
       e.preventDefault();
       runFormatCommand(shortcut);
     }
   });
-  const EDITOR_SHORTCUTS = { b: 'bold', i: 'italic', e: 'code', 'shift+x': 'strike' };
+  const EDITOR_SHORTCUTS = { b: 'bold', i: 'italic', e: 'code', 'shift+x': 'strike', l: 'toggle-task' };
 
   // ---------- Theme ----------
   const THEME_KEY = 'markdown-helper:theme';
@@ -2130,7 +2200,9 @@
     italic: inlineCommand('italic'),
     strike: inlineCommand('strike'),
     code: inlineCommand('code'),
-    ...Object.fromEntries(['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'blockquote', 'pre'].map((t) => [t, blockCommand(t)])),
+    ...Object.fromEntries(['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'task', 'blockquote', 'pre'].map((t) => [t, blockCommand(t)])),
+    'toggle-task': () => markdownTools
+      && applyEdit(T.toggleTask(editor.value, editor.selectionStart, editor.selectionEnd)),
     'table-insert': () => markdownTools && openTablePicker((columns, rows) => runFormatCommand(null,
       () => applyEdit(T.insertTable(editor.value, editor.selectionStart, columns, rows)))),
     'table-copy-csv': () => markdownTools && exportMarkdownTableCsv(T.markdownTableToCsv(editor.value, editor.selectionStart), false),

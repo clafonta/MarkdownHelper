@@ -688,6 +688,8 @@ function formattingItems(item, state) {
     item('Heading 3', '### Heading', 'h3', block === 'h3'),
     item('Bulleted List', '- item', 'ul', block === 'ul'),
     item('Numbered List', '1. item', 'ol', block === 'ol'),
+    item('Checklist', '- [ ] item', 'task', block === 'task'),
+    item('Check / Uncheck', '- [x] item', 'toggle-task', undefined, 'CmdOrCtrl+L'),
     item('Quote', '> text', 'blockquote', block === 'blockquote'),
     codeBlockMenu(item, block === 'pre' ? (state.codeLanguage ?? '') : null, item('', '', '').enabled),
   ];

@@ -153,3 +153,49 @@ test('setBlockType: code block with a language', () => {
   assert.equal(codeLanguageAt('~~~ js extra\nx\n~~~', 14), 'js');
   assert.equal(codeLanguageAt('plain', 1), null);
 });
+
+// ---------- Checklist (task list) ----------
+{
+  const { toggleTask } = require('../src/renderer/tools.js');
+
+  test('Checklist: setBlockType makes task items, again turns them back into text', () => {
+    assert.deepEqual(setBlockType('one\ntwo', 0, 7, 'task').text, '- [ ] one\n- [ ] two');
+    assert.equal(setBlockType('- a\n- b', 0, 7, 'task').text, '- [ ] a\n- [ ] b');
+    assert.equal(setBlockType('- [ ] one\n- [x] two', 0, 19, 'task').text, 'one\ntwo');
+    assert.equal(setBlockType('- [x] done', 0, 10, 'ul').text, '- done');
+  });
+
+  test('Checklist: blockTypeAt reports task items', () => {
+    assert.equal(blockTypeAt('- [ ] a', 3), 'task');
+    assert.equal(blockTypeAt('1. [x] a', 4), 'task');
+    assert.equal(blockTypeAt('- a', 2), 'ul');
+    assert.equal(blockTypeAt('- [link](x)', 4), 'ul');
+  });
+
+  test('⌘L ticks and unticks the item at the cursor, keeping the cursor on its text', () => {
+    assert.deepEqual(toggleTask('- [ ] milk', 8, 8), { text: '- [x] milk', start: 8, end: 8 });
+    assert.deepEqual(toggleTask('- [x] milk', 8, 8), { text: '- [ ] milk', start: 8, end: 8 });
+    assert.deepEqual(toggleTask('- [X] milk', 8, 8), { text: '- [ ] milk', start: 8, end: 8 });
+    assert.deepEqual(toggleTask('  * [ ] nested', 10, 10).text, '  * [x] nested');
+  });
+
+  test('⌘L on lines that are not tasks makes them tasks (list items keep their marker)', () => {
+    assert.deepEqual(toggleTask('buy milk', 3, 3), { text: '- [ ] buy milk', start: 9, end: 9 });
+    assert.equal(toggleTask('- a\n1. b\n> quote', 0, 14).text, '- [ ] a\n1. [ ] b\n> - [ ] quote');
+    // A mix: the tasks keep their state, the rest become tasks.
+    assert.equal(toggleTask('- [x] done\n- todo', 0, 17).text, '- [x] done\n- [ ] todo');
+  });
+
+  test('⌘L on several tasks: ticks all, or unticks all when all are ticked', () => {
+    assert.equal(toggleTask('- [ ] a\n- [x] b', 0, 15).text, '- [x] a\n- [x] b');
+    assert.equal(toggleTask('- [x] a\n- [x] b', 0, 15).text, '- [ ] a\n- [ ] b');
+    assert.equal(toggleTask('- [ ] a\n\n- [ ] b', 0, 16).text, '- [x] a\n\n- [x] b'); // blank lines skipped
+  });
+
+  test('⌘L leaves headings, code and tables alone', () => {
+    assert.equal(toggleTask('# Heading', 3, 3), null);
+    assert.equal(toggleTask('```\ncode\n```', 5, 5), null);
+    assert.equal(toggleTask('| a | b |\n| - | - |', 2, 2), null);
+    assert.equal(toggleTask('', 0, 0), null);
+  });
+}

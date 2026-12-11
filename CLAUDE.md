@@ -224,6 +224,14 @@ dark mode toggle (right).
   (inline code, URLs, tags, entities) are the shared building blocks: reuse them for new tools.
   `changeCase(text, 'upper'|'lower'|'title'|'sentence', { markdown })`; non-Markdown kinds pass
   `markdown: false`. `toTable` reuses `parseDelimited` from data-preview.js (loaded first).
+- Checklist (task lists): paragraph type `'task'` in both panes (`setBlockType` / `blockTypeAt`
+  in tools.js; preview: `linesOf` types an `li` with a leading box (`taskBox`) as 'task',
+  `buildLines` makes `ul > li > input[type=checkbox]`). Check / Uncheck (⌘L, `toggle-task`):
+  editor `T.toggleTask` (pure, tested), preview `togglePreviewTask`. New boxes set both the
+  `checked` property and attribute (Copy clones attributes). `setPreviewBlockType` gives new
+  elements the replaced block's `data-block` and leaves the caret *inside* the last changed line
+  (after the element, a repeat command finds no line); `assembleSource` keeps the file's own
+  trailing newlines.
 - Code Block ▸ language: `codeBlockMenu` + `CODE_LANGUAGES` in main.js (in `formattingItems`, so
   both panes), commands `pre-lang:<id>` (`'pre-lang:'` = none; state `codeLanguage` from
   `T.codeLanguageAt` / the preview's `<code class="language-x">`). Editor: `setBlockType(…, 'pre',
