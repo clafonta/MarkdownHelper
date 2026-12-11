@@ -161,9 +161,12 @@ body {
 .app-header {
   height: var(--header-h);
   flex: 0 0 auto;
-  display: flex;
+  /* Title | file name | controls. The middle column is centered while the sides are equal, and
+     gives way first (its name ellipsizes) when the window gets narrow, so nothing overlaps. */
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
   align-items: center;
-  justify-content: space-between;
+  column-gap: 16px;
   padding: 0 16px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
@@ -199,11 +202,9 @@ body {
 .app-header { position: relative; }
 
 .doc-info {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 40%;
+  min-width: 0;
   display: flex;
+  justify-content: center;
   align-items: baseline;
   gap: 8px;
   font-size: 13px;
@@ -229,7 +230,15 @@ body {
 .theme-toggle { -webkit-app-region: no-drag; }
 
 /* Right side of the header: the view switch, then Dark mode. */
-.header-actions { display: flex; align-items: center; gap: 16px; }
+.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+/* Narrow windows: drop the words, keep the controls (the switch keeps its aria-label / title). */
+@media (max-width: 900px) {
+  .theme-toggle .toggle-label { display: none; }
+  .header-actions { gap: 10px; }
+}
+@media (max-width: 800px) {
+  .app-title > span { display: none; }
+}
 .view-switch {
   display: inline-flex;
   padding: 2px;
@@ -298,6 +307,7 @@ body {
   color: var(--text-muted);
   font: inherit;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
   border-radius: 6px;
 }
@@ -356,6 +366,12 @@ body {
 .pane { container-type: inline-size; }
 @container (max-width: 520px) {
   .pane-meta { display: none; }
+}
+/* Narrower still: the pane's tinted header says which pane it is; the controls need the room. */
+@container (max-width: 400px) {
+  .pane-preview .pane-title { display: none; }
+  .pane-preview .pane-header { justify-content: flex-end; }
+  .pane-actions { gap: 8px; }
 }
 
 /* ---------- Workspace ---------- */

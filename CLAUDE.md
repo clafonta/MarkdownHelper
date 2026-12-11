@@ -9,7 +9,9 @@ Folder…, or dropping a folder) listing all the folder's files, unsupported one
 Opens Markdown, text, HTML, CSV/TSV, JSON, SVG and common code/config files (list in
 `src/file-types.js`), and any other file whose contents are text, as "Plain Text" (no preview); up
 to 20 MB. Only binary files are refused. Global header: title (left), open file name / "Edited" (center),
-dark mode toggle (right).
+dark mode toggle (right). It is a 3-column grid (`1fr minmax(0, max-content) 1fr`): the
+file name ellipsizes first, then media queries drop the "Dark mode" label (≤900px) and the wordmark
+(≤800px); the preview pane hides its title below 400px (container query) so its controls fit.
 
 ## Commands
 
