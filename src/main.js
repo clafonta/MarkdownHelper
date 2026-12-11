@@ -725,10 +725,14 @@ function formatMenuTemplate(send, state, { context = false } = {}) {
   return [
     ...(markdownTools ? [...formattingItems(item, state), SEPARATOR] : []),
     ...(state.dataTable ? [...convertItems(item), SEPARATOR] : []),
-    menuHeading('Clean Up'),
-    { label: 'Clean Up Pasted Text', click: () => send('clean-up'), ...markdownOnly },
-    // Selection only: it rewrites structure too bluntly to run on a whole document.
-    { label: 'Quick Scrub', click: () => send('quick-scrub'), enabled: markdownTools && !!state.hasSelection },
+    menuHeading('Tools'),
+    // Selection: also rejoins wrapped lines, drops pipes and indentation; whole document: safe fixes only.
+    {
+      label: 'Clean Up',
+      sublabel: state.hasSelection ? 'selection: also rejoin lines, drop pipes' : 'whole document',
+      click: () => send('clean-up'),
+      ...markdownOnly,
+    },
     { label: 'Format Tables', click: () => send('format-tables'), ...markdownOnly },
     { label: 'Convert to Table', click: () => send('convert-table'), ...markdownOnly },
     // Terminal output (docker ps, df -h …): columns found by position, not by separators.

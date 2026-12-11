@@ -1396,8 +1396,17 @@
     return result;
   }
 
+  /**
+   * Edit ▸ Clean Up: the whole document gets `cleanUpText` only (it keeps tables, lists and
+   * code); a selection gets `cleanUpText` and then `quickScrub` (pipes, indentation, wrapped lines).
+   */
+  function cleanUp(text, { wholeDocument = false } = {}) {
+    const cleaned = cleanUpText(text, { wholeDocument });
+    return wholeDocument ? cleaned : quickScrub(cleaned);
+  }
+
   const api = {
-    quickScrub, joinLines, formatTables, changeCase, cleanUpText, toTable, alignedToTable, toggleEmphasis, toggleInline,
+    quickScrub, joinLines, formatTables, changeCase, cleanUpText, cleanUp, toTable, alignedToTable, toggleEmphasis, toggleInline,
     inlineStylesAt, blockTypeAt, codeLanguageAt, setBlockType, tableAt, tableEdit, insertTable, continueList, indentLines,
     delimitedToMarkdown, markdownTableToCsv,
   };

@@ -277,7 +277,9 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
 
 **Text tools:**
 
-- **Clean Up Pasted Text** – fixes the usual mess from PDFs, Word and e-mail:
+- **Clean Up** – fixes the usual mess from PDFs, Word, e-mail and terminals. With nothing
+  selected it makes only the safe fixes below to the whole document; with text selected it also
+  scrubs the selection (see after the list). The safe fixes:
   - rejoins words split across lines (`exam-` / `ple` → `example`); note that a real hyphenated
     word that happens to break at a line end (`well-` / `known`) is joined too
   - turns `•`, `◦`, `▪`, `–` … bullets into Markdown list items
@@ -285,9 +287,9 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
   - collapses runs of spaces inside text, removes trailing spaces (keeping a two-space Markdown
     line break) and squeezes multiple blank lines into one
 
-  Code and tables are left alone.
-- **Quick Scrub** (selected text only; greyed out with nothing selected) – cleans up text copied
-  from a terminal, a PDF or an e-mail: removes vertical pipes (`|`, `│`), indentation and
+  Code and tables are left alone by these.
+
+  On a selection it then also removes vertical pipes (`|`, `│`), indentation and
   trailing padding, collapses double spaces into one, and rejoins wrapped lines into whole
   paragraphs and bullets. A line is joined onto the one above when it's indented further than
   the line that started its bullet or paragraph, when it starts with a lowercase letter and the
@@ -295,8 +297,8 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
   when both are plain paragraph lines. List items (unless they continue in lowercase) and blank
   lines otherwise start a new line, and table rows (two or more pipes, at least one after any
   leading ones) always stay on their own lines. Pipes at the start of a line used as a quote
-  marker (`| quoted text`) are removed and the quoted lines rejoined. Unlike the other tools it doesn't protect Markdown
-  structure, so tables lose their pipes and nested lists lose their indentation.
+  marker (`| quoted text`) are removed and the quoted lines rejoined. This step doesn't protect Markdown
+  structure, so a selected table loses its pipes and a nested list its indentation (Cmd+Z undoes it).
 - **Format Tables** – repairs tables whose rows were merged onto one line and aligns every column.
   It also turns tables drawn for a terminal into Markdown tables: box drawing (`┌─┬─┐ │ ├─┼─┤`,
   also double `╔═╗`, heavy and rounded borders), ASCII `+----+----+` tables (MySQL) and psql's
@@ -321,8 +323,8 @@ blocks by their language, in light and dark mode; blocks without one stay plain.
     `&nbsp;`, reference link definitions, and front matter at the top. In other files (code,
     JSON, CSV, …) every word is changed.
 
-All of them except Quick Scrub apply to the selection, or to the whole document when nothing is
-selected. Cmd+Z undoes them. Clean Up, Quick Scrub, Format Tables and the Convert … to Table tools are only available
+All of them apply to the selection, or to the whole document when nothing is
+selected. Cmd+Z undoes them. Clean Up, Format Tables and the Convert … to Table tools are only available
 for Markdown and text files.
 
 In the preview header:

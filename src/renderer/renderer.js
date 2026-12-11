@@ -1637,7 +1637,7 @@
   const previewFrame = document.getElementById('preview-frame');
   const previewNone = document.getElementById('preview-none');
   const editorTitle = document.getElementById('editor-title');
-  let markdownTools = true; // Quick Scrub / Format tables only make sense for Markdown & text
+  let markdownTools = true; // Clean Up / Format tables only make sense for Markdown & text
   let caseMode = 'markdown'; // Text format: Markdown-aware, or 'literal' for code and data files
   let kind = null; // set by applyKind() when a document loads
   let htmlFresh = true; // next HTML render is a newly opened document: no delay, start at the top
@@ -2024,7 +2024,7 @@
 
   // ---------- Tools ----------
   const {
-    quickScrub, formatTables, changeCase, cleanUpText, toTable,
+    formatTables, changeCase, cleanUp, toTable,
   } = window.MarkdownTools;
 
   // Replace text through execCommand, like typing: the textarea keeps its scroll position and
@@ -2064,7 +2064,7 @@
   function applyTool(transform, { wholeLines = false, block = false, selectionOnly = false } = {}) {
     const { value } = editor;
     let { selectionStart: s, selectionEnd: e } = editor;
-    if (s === e && selectionOnly) return; // e.g. Quick Scrub: never the whole document
+    if (s === e && selectionOnly) return; // nothing selected: do nothing (not the whole document)
     if (s === e && block) {
       const lines = value.split('\n');
       let row = value.slice(0, s).split('\n').length - 1;
@@ -2140,8 +2140,7 @@
     ...Object.fromEntries(['table-row-above', 'table-row-below', 'table-col-left', 'table-col-right',
       'table-delete-row', 'table-delete-col', 'table-delete', 'table-align-left', 'table-align-center',
       'table-align-right'].map((c) => [c, tableCommandAt(c)])),
-    'clean-up': () => markdownTools && applyTool(cleanUpText),
-    'quick-scrub': () => markdownTools && applyTool(quickScrub, { selectionOnly: true }),
+    'clean-up': () => markdownTools && applyTool(cleanUp),
     'format-tables': () => markdownTools && applyTool(formatTables, { wholeLines: true }),
     'convert-table': () => markdownTools && applyTool(toTable, { wholeLines: true, block: true }),
     'convert-aligned-table': () => markdownTools && applyTool(T.alignedToTable, { wholeLines: true, block: true }),
@@ -3972,7 +3971,7 @@ flowcharts, sequence diagrams, pie charts, mind maps and more.
 flowchart TD
   subgraph write [Write]
     direction LR
-    paste([Paste from a PDF]) --> clean[Clean Up Pasted Text]
+    paste([Paste from a PDF]) --> clean[Clean Up]
   end
   write --> edit[Edit in either pane]
   edit --> check{Looks right?}

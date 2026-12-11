@@ -414,3 +414,13 @@ test('alignedToTable: an underline row gives the columns; the last column runs t
   assert.equal(alignedToTable('Just a sentence.'), 'Just a sentence.');
   assert.equal(alignedToTable('one line only   here'), 'one line only   here');
 });
+
+test('cleanUp: whole document = safe fixes only; a selection is also scrubbed', () => {
+  const { cleanUp, cleanUpText, quickScrub } = require('../src/renderer/tools.js');
+  const doc = '| a | b |\n| - | - |\n| 1 | 2 |\n\n• first  item\n\nan exam-\nple here\n';
+  assert.equal(cleanUp(doc, { wholeDocument: true }), cleanUpText(doc, { wholeDocument: true }));
+  assert.match(cleanUp(doc, { wholeDocument: true }), /^\| a \| b \|/); // table kept
+  const sel = '│ wrapped terminal\n│   line that continues\n• a  bullet';
+  assert.equal(cleanUp(sel), quickScrub(cleanUpText(sel)));
+  assert.equal(cleanUp(sel), 'wrapped terminal line that continues\n- a bullet');
+});
